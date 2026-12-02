@@ -35,18 +35,18 @@ def main() -> None:
         sys.exit(1)
 
     # Prompt for credentials
-    email = input("Email [mdeliberto@pwphealth.com]: ").strip()
+    email = input("Email [you@example.com]: ").strip()
     if not email:
-        email = "mdeliberto@pwphealth.com"
+        email = "you@example.com"
 
     api_token = getpass("API Token: ").strip()
     if not api_token:
         print("Error: API token is required")
         sys.exit(1)
 
-    base_url = input("Base URL [https://pwphealth.atlassian.net]: ").strip()
+    base_url = input("Base URL [https://site-a.atlassian.net]: ").strip()
     if not base_url:
-        base_url = "https://pwphealth.atlassian.net"
+        base_url = "https://site-a.atlassian.net"
 
     # Store credentials
     manager = CredentialManager()

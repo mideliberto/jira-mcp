@@ -76,6 +76,7 @@ class JiraClient:
         jql: str,
         max_results: int = 50,
         fields: Optional[list[str]] = None,
+        next_page_token: Optional[str] = None,
     ) -> dict[str, Any]:
         """
         Search issues using JQL.
@@ -84,10 +85,12 @@ class JiraClient:
             jql: JQL query string
             max_results: Max results to return (default 50, max 100)
             fields: Fields to return (default: key, summary, status, assignee, created, updated)
+            next_page_token: token from a previous call's next_page_token (paging)
 
         Returns:
             {
-                'total': int,
+                'total': int,  (issues on this page)
+                'next_page_token': str | None,  (None on the last page)
                 'issues': [
                     {
                         'key': str,
@@ -112,6 +115,8 @@ class JiraClient:
             "maxResults": max_results,
             "fields": ",".join(fields),
         }
+        if next_page_token:
+            params["nextPageToken"] = next_page_token
 
         response = self._request("GET", "/rest/api/3/search/jql", params=params)
 
@@ -143,9 +148,13 @@ class JiraClient:
 
         # New API uses pagination tokens instead of total count
         # Return count of returned issues as total when total not available
+        token = data.get("nextPageToken")
+        if data.get("isLast", token is None):
+            token = None
         return {
             "total": data.get("total", len(issues)),
             "issues": issues,
+            "next_page_token": token,
         }
 
     def get_issue(self, issue_key: str) -> dict[str, Any]:

@@ -1,5 +1,17 @@
 # DEVLOG
 
+## 2026-12-02
+
+### PC working copy brought under git (Dev ownership)
+**Origin:** Mike: Dev owns jira-mcp; handoff 2026-12-02_1310_pc_dev_mcp-send-tools
+**Changes:**
+- C:\data\projects\jira-mcp had run untracked (no commits) since ~2026-11-13 and served jira-mdrn for the mdrn and mcf vaults.
+- Attached to origin/main (debf9e2) and committed the PC working copy as is: ADF, CMA fields, bulk/links/boards/metadata, JQL paging, retry, vault ids, statuses, internal notes, delete_comment, setup-mdrn.ps1, tests.
+- DEVLOG.md, config/.gitkeep and docs/jira-mcp.md were missing from the PC copy; restored from origin, not deleted.
+- .gitignore: kept the upstream rules, added *.enc and .pytest_cache/.
+**Tests:** 199 passed (pytest, offline).
+**Status:** Committed locally; push pending Mike's OK. Mac ~/dev/jira-mcp may hold unpushed work; check before pushing.
+
 ## 2026-02-19
 
 ### Multi-Instance Support

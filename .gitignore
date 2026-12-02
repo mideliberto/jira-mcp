@@ -26,3 +26,7 @@ encryption_salt
 
 # OS
 .DS_Store
+
+# Added on PC
+*.enc
+.pytest_cache/

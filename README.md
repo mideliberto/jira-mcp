@@ -1,6 +1,6 @@
 # Jira MCP
 
-MCP server for Jira Cloud integration, enabling Claude to manage PWP work items.
+MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work items.
 
 ## Features
 
@@ -9,9 +9,14 @@ MCP server for Jira Cloud integration, enabling Claude to manage PWP work items.
 - **Create issues** with full hierarchy support (Epic → Task → Subtask)
 - **Update issues** - modify fields, priority, assignee
 - **Add comments** to document decisions and progress
+- **Add internal notes** - JSM agent-only comments (hidden from customer portal)
+- **Get comments** - fetch comment history (flags JSM internal comments)
+- **Delete comments** - remove a comment by ID with safety confirmation (⚠️ permanent)
 - **Transition issues** through workflow states
 - **Get transitions** - discover available workflow options
 - **Delete issues** - cleanup with safety confirmation (⚠️ permanent)
+- **Search users** - resolve names/emails to account IDs
+- **Attach files** to issues
 
 ## Installation
 
