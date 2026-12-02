@@ -42,7 +42,7 @@ def test_create_issue_pwp_unchanged(pwp, use):
     pwp._request.add(201, {"key": "ITCM-1", "id": "1"})
     server.create_issue(project="ITCM", issue_type="Normal Change", summary="s", risk_level="Low")
     f = pwp._request.calls[0]["json"]["fields"]
-    assert f["priority"] == {"name": "Medium"}
+    assert "priority" not in f  # no hardcoded default; the project's scheme default applies
     assert f["customfield_10059"] == {"value": "Low"}
     assert len(pwp._request.calls) == 1  # no GET /field on SITE-A
 

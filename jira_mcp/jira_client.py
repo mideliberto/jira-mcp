@@ -409,11 +409,10 @@ class JiraClient:
         else:
             fields["description"] = self._to_adf(summary)
 
-        # Priority defaults to Medium
+        # No priority given = send none; Jira applies the project's priority-scheme default.
+        # (A hardcoded "Medium" failed on projects whose scheme has no Medium, e.g. MDRN ENG: P1-P4.)
         if priority:
             fields["priority"] = {"name": priority}
-        else:
-            fields["priority"] = {"name": "Medium"}
 
         if assignee:
             # Try email format first

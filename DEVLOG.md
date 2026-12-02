@@ -2,6 +2,15 @@
 
 ## 2026-12-02
 
+### create_issue: no hardcoded priority default
+**Origin:** Mike, 2026-12-02; MDRN ENG create failed `{'priority': 'The priority selected is invalid.'}` (ENG scheme is P1-P4).
+**Changes:** `JiraClient.create_issue` no longer sends `priority: Medium` when none is given; Jira applies the
+project scheme's default. CMA's explicit `P3` default in `server.create_issue` unchanged. PWP test now asserts no
+priority is sent.
+**Live check (MDRN, ENG, silent scheme):** ENG-440 Epic (Client MCF), ENG-441 Task created with parent_key=ENG-440,
+ENG-442 Task updated via custom_fields to Client "MDRN (internal)" + parent ENG-440. All read back correct.
+**Tests:** 199 passed.
+
 ### PC working copy brought under git (Dev ownership)
 **Origin:** Mike: Dev owns jira-mcp; handoff 2026-12-02_1310_pc_dev_mcp-send-tools
 **Changes:**

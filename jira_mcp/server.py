@@ -272,7 +272,8 @@ def create_issue(
             - ITCM: "Standard Change", "Normal Change", "Emergency Change"
         summary: Issue title (required)
         description: Issue description (plain text, will be formatted; markdown on CMA)
-        priority: Priority level ("High", "Medium", "Low") - defaults to "Medium"
+        priority: Priority name valid for the project's priority scheme (e.g. "P2" or "High").
+            Omit to get the project's default (CMA site: "P3").
         assignee: Assignee email or account ID
         labels: List of label names
         components: List of component names
