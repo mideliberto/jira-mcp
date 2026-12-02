@@ -4,7 +4,8 @@ Jira MCP Server
 
 MCP server for Jira Cloud integration, enabling Claude to manage work items.
 
-Exposes 29 tools:
+Exposes 30 tools:
+- describe_create: what a project / issue type accepts (fields, allowed values, priorities, parent types)
 - search_issues: Search with JQL
 - get_issue: Get full issue details
 - create_issue: Create epic/task/subtask
@@ -34,7 +35,8 @@ from typing import Any, Optional
 
 from mcp.server.fastmcp import FastMCP
 
-from jira_mcp.jira_client import JiraClient
+from jira_mcp.jira_client import JiraClient, JiraFieldError
+from jira_mcp import resolve
 from jira_mcp import internal_notes, comments, delete_comment as _delete_comment_mod
 from jira_mcp import links, metadata, boards
 from jira_mcp import statuses, jql, vault_ids
@@ -73,15 +75,15 @@ search_issues paging: pass next_page_token from the previous result; None means 
 When to Use
 Use get_transitions BEFORE transition_issue — transition IDs are workflow-specific.
 Use search_users to resolve names to account IDs before setting assignee or approvers.
-Use create_issue with friendly field names (work_type, risk_level) not raw customfield IDs.
-Use the custom_fields escape hatch only for unmapped fields not in field_mappings.py.
+Unsure what a project takes? describe_create(project, issue_type) lists its fields, allowed values, priorities and parent types.
+Set custom fields by NAME with fields={"Client": "MCF"} (plain values; options matched case-insensitively or by unique prefix). custom_fields (raw ids, raw REST values) is the last resort.
 
 Critical Behaviors
-Descriptions and comments require ADF format, not plain text.
+create_issue / update_issue check issue_type, priority and option values against the project's screen before calling Jira; a refusal (invalid_value / unknown_field / invalid_parent / missing_parent) lists what is allowed — retry with one of those, don't guess.
+Priority: omit it for the project's default. Aliases work: high <-> P2, medium <-> P3, low <-> P4, highest <-> P1, urgent/critical -> the top priority.
+Hierarchy: parent="KEY-1" (epic for a task, task for a sub-task); parent_key and epic_link are accepted as the same thing.
+This registration may set JIRA_DEFAULTS (e.g. Client); create_issue reports them as defaults_applied. Pass the field to override.
 Use add_internal_note (not add_comment) for agent-only notes on JSM issues (ITHELP). add_comment posts are visible to the customer portal.
-Epic linking uses customfield_10014 (passed as epic_key parameter).
-Subtask parent requires object format: {"key": "PROJ-456"}, not string.
-Custom field values need {"value": "Software"} wrapper.
 ITHELP requires work_type at creation time.
 This server is configured per-vault (SITE-A vs CMA) with different Jira instances.
 
@@ -129,6 +131,7 @@ boards.register(mcp, _get_client)
 statuses.register(mcp, _get_client)
 jql.register(mcp, _get_client)
 vault_ids.register(mcp, _get_client)
+resolve.register(mcp, _get_client)
 
 
 @mcp.tool()
@@ -255,14 +258,22 @@ def create_issue(
     custom_fields: Optional[dict[str, Any]] = None,
     vault_id: Optional[str] = None,
     cma_fields: Optional[dict[str, Any]] = None,
+    fields: Optional[dict[str, Any]] = None,
+    parent: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Create a new Jira issue.
 
-    Supports creating epics, tasks, and subtasks with proper hierarchy:
-    - Epic: Use issue_type="Epic" in ITPROJ
-    - Task under Epic: Use issue_type="Task" with epic_link="ITPROJ-XX"
-    - Subtask: Use issue_type="Sub-task" with parent_key="ITPROJ-XX"
+    Values are checked against the project's create screen BEFORE Jira is called: issue_type,
+    priority and option values match case-insensitively (or by unique prefix), priority aliases
+    work (high <-> P2, medium <-> P3, low <-> P4, urgent -> top), and anything invalid is refused
+    with the allowed values. describe_create(project, issue_type) shows what a project accepts.
+
+    Hierarchy: parent="KEY-1" for a task under an epic or a sub-task under a task (checked:
+    the parent must be one level up). parent_key / epic_link are older names for parent.
+
+    fields={"Client": "MCF", ...}: any field on the create screen by name (or id), plain values.
+    This registration's JIRA_DEFAULTS fill fields you did not set (reported as defaults_applied).
 
     Args:
         project: Project key (e.g., "ITPROJ", "ITHELP", "ITCM")
@@ -277,8 +288,8 @@ def create_issue(
         assignee: Assignee email or account ID
         labels: List of label names
         components: List of component names
-        parent_key: Parent issue key (required for Sub-task)
-        epic_link: Epic issue key (for linking Task to Epic)
+        parent_key: Older name for parent
+        epic_link: Older name for parent (sets parent; the deprecated Epic Link field is not written)
         work_type: ITHELP/ITCM Work Type (Hardware, Software, Access, Network, Security, Maintenance, Other)
         risk_level: ITCM Risk Level (Low, Medium, High)
         approvers: ITCM Approvers list [{"accountId": "..."}]
@@ -291,41 +302,62 @@ def create_issue(
         cma_fields: CMA only. {friendly key or exact field name: plain value}, e.g.
             {"waiting_on": "Vendor", "systems": ["ERP"], "vault_created": "2026-10-01"}.
             Selects/multi-selects/ADF/dates are wrapped by field type.
+        fields: {field name or id: plain value} for any field on the create screen, e.g. {"Client": "MCF"}
+        parent: Parent issue key (epic for a task, task for a sub-task)
 
     Returns:
         Dictionary with:
         - key: Created issue key (e.g., "ITPROJ-123")
         - url: Direct link to the issue
+        - defaults_applied: {field name: value} filled from JIRA_DEFAULTS (only when any were)
     """
     client = _get_client()
     _cma_refuse_legacy(client, work_type=work_type, risk_level=risk_level, approvers=approvers,
                        affected_systems=affected_systems, implementation_window_start=implementation_window_start,
                        implementation_window_end=implementation_window_end, rollback_plan=rollback_plan)
     custom_fields = _cma_custom(client, vault_id, cma_fields, custom_fields)
-    if priority is None and is_cma(client):
+    types = resolve.issue_types(client, project)
+    itype = resolve.match_issue_type(types, issue_type, project)
+    screen = resolve.create_fields(client, project, itype["id"])
+    where = f"{project}/{itype['name']}"
+    if priority is None and is_cma(client) and resolve.find_field(screen, "priority", where):
         priority = "P3"
+    if priority is not None:
+        priority = resolve.resolve_priority(screen, priority, where)
+    parent = resolve.pick_parent(parent, parent_key, epic_link)
+    resolve.check_parent(client, types, itype["level"], itype["name"], parent, where)
+    named =resolve.encode_fields(client, screen, fields or {}, where)
+    given = {**named, **(custom_fields or {})}
+    defaults, applied = resolve.apply_defaults(client, screen, project, given, where)
+    custom_fields = {**defaults, **given} or None
     if is_cma(client):  # CMA rich text: markdown description (default: summary, as JiraClient does)
         custom_fields = {"description": md_to_adf(description or summary), **(custom_fields or {})}
-    return client.create_issue(
-        project=project,
-        issue_type=issue_type,
-        summary=summary,
-        description=description,
-        priority=priority,
-        assignee=assignee,
-        labels=labels,
-        components=components,
-        parent_key=parent_key,
-        epic_link=epic_link,
-        work_type=work_type,
-        risk_level=risk_level,
-        approvers=approvers,
-        affected_systems=affected_systems,
-        implementation_window_start=implementation_window_start,
-        implementation_window_end=implementation_window_end,
-        rollback_plan=rollback_plan,
-        custom_fields=custom_fields,
-    )
+    try:
+        out = client.create_issue(
+            project=project,
+            issue_type=itype["name"],
+            summary=summary,
+            description=description,
+            priority=priority,
+            assignee=assignee,
+            labels=labels,
+            components=components,
+            parent_key=parent,
+            work_type=work_type,
+            risk_level=risk_level,
+            approvers=approvers,
+            affected_systems=affected_systems,
+            implementation_window_start=implementation_window_start,
+            implementation_window_end=implementation_window_end,
+            rollback_plan=rollback_plan,
+            custom_fields=custom_fields,
+        )
+    except JiraFieldError as e:
+        resolve.invalidate(client)
+        raise ValueError(resolve.explain(e, screen)) from e
+    if applied:
+        out["defaults_applied"] = applied
+    return out
 
 
 @mcp.tool()
@@ -347,11 +379,15 @@ def update_issue(
     custom_fields: Optional[dict[str, Any]] = None,
     vault_id: Optional[str] = None,
     cma_fields: Optional[dict[str, Any]] = None,
+    fields: Optional[dict[str, Any]] = None,
+    parent: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Update fields on an existing Jira issue.
 
     Only provided fields will be updated. Arrays (labels, components) replace existing values.
+    priority / fields / parent are checked against the issue's edit screen before Jira is called
+    (same matching and aliases as create_issue). JIRA_DEFAULTS are not applied on update.
 
     Args:
         issue_key: Issue key (e.g., "ITPROJ-123")
@@ -371,6 +407,8 @@ def update_issue(
         custom_fields: Raw custom field values (escape hatch for unmapped fields)
         vault_id: CMA only. Set the Vault ID
         cma_fields: CMA only. {friendly key or exact field name: plain value}; None clears a field
+        fields: {field name or id: plain value} for any field on the edit screen; None clears a field
+        parent: New parent issue key (checked: one hierarchy level up)
 
     Returns:
         Dictionary with:
@@ -382,45 +420,68 @@ def update_issue(
                   implementation_window_end=implementation_window_end, rollback_plan=rollback_plan)
     if any(v is not None for v in legacy.values()):
         _cma_refuse_legacy(_get_client(), **legacy)
-    # Build fields dict from provided arguments
-    fields: dict[str, Any] = {}
+    # Build the standard-field dict from provided arguments
+    std: dict[str, Any] = {}
     if summary is not None:
-        fields["summary"] = summary
+        std["summary"] = summary
     if description is not None:
-        fields["description"] = description
+        std["description"] = description
     if priority is not None:
-        fields["priority"] = priority
+        std["priority"] = priority
     if assignee is not None:
-        fields["assignee"] = assignee
+        std["assignee"] = assignee
     if labels is not None:
-        fields["labels"] = labels
+        std["labels"] = labels
     if components is not None:
-        fields["components"] = components
+        std["components"] = components
     if work_type is not None:
-        fields["work_type"] = work_type
+        std["work_type"] = work_type
     if risk_level is not None:
-        fields["risk_level"] = risk_level
+        std["risk_level"] = risk_level
     if approvers is not None:
-        fields["approvers"] = approvers
+        std["approvers"] = approvers
     if affected_systems is not None:
-        fields["affected_systems"] = affected_systems
+        std["affected_systems"] = affected_systems
     if implementation_window_start is not None:
-        fields["implementation_window_start"] = implementation_window_start
+        std["implementation_window_start"] = implementation_window_start
     if implementation_window_end is not None:
-        fields["implementation_window_end"] = implementation_window_end
+        std["implementation_window_end"] = implementation_window_end
     if rollback_plan is not None:
-        fields["rollback_plan"] = rollback_plan
+        std["rollback_plan"] = rollback_plan
+
+    if not std and not custom_fields and not fields and not parent and vault_id is None and not cma_fields:
+        raise ValueError("At least one field must be provided to update")
 
     if vault_id is not None or cma_fields:
         custom_fields = _cma_custom(_get_client(), vault_id, cma_fields, custom_fields)
 
-    if not fields and not custom_fields:
-        raise ValueError("At least one field must be provided to update")
-
     client = _get_client()
-    if "description" in fields and is_cma(client):  # CMA rich text: markdown -> ADF
-        custom_fields = {"description": md_to_adf(fields.pop("description")), **(custom_fields or {})}
-    return client.update_issue(issue_key=issue_key, fields=fields, custom_fields=custom_fields)
+    screen = None
+    if priority is not None or fields or parent:
+        screen = resolve.edit_fields(client, issue_key)
+        where = f"{issue_key} edit"
+        if priority is not None:
+            std["priority"] = resolve.resolve_priority(screen, priority, where)
+        named = resolve.encode_fields(client, screen, fields or {}, where)
+        if parent:
+            info = resolve.issue_info(client, issue_key)
+            types = resolve.issue_types(client, info["project"])
+            resolve.check_parent(client, types, info["level"], info["type"], parent.strip(), where)
+            named["parent"] = {"key": parent.strip()}
+        custom_fields = {**named, **(custom_fields or {})}
+
+    if "description" in std and is_cma(client):  # CMA rich text: markdown -> ADF
+        custom_fields = {"description": md_to_adf(std.pop("description")), **(custom_fields or {})}
+    try:
+        return client.update_issue(issue_key=issue_key, fields=std, custom_fields=custom_fields)
+    except JiraFieldError as e:
+        resolve.invalidate(client)
+        if screen is None:
+            try:
+                screen = resolve.edit_fields(client, issue_key)
+            except Exception:
+                screen = None
+        raise ValueError(resolve.explain(e, screen)) from e
 
 
 @mcp.tool()

@@ -8,7 +8,7 @@ import pytest
 from jira_mcp import server
 from jira_mcp.adf import adf_to_text, md_to_adf, validate_adf
 from jira_mcp.jira_client import JiraClient
-from tests.conftest import SITE_FIELDS
+from tests.conftest import SITE_FIELDS, meta_fields, meta_types, pri, seed_meta
 
 
 def blocks(md, **kw):
@@ -474,6 +474,9 @@ def test_text_handles_other_jira_nodes():
 def use(monkeypatch):
     def _use(client):
         monkeypatch.setattr(server, "_client", client)
+        # createmeta cached up front: these tests are about descriptions, not value resolution
+        seed_meta(client, "IT", meta_types(("1", "Task", 0)), {"1": meta_fields(pri("P1", "P2", "P3"))})
+        seed_meta(client, "ITCM", meta_types(("5", "Normal Change", 0)), {"5": meta_fields(pri("Medium"))})
         return client
     return _use
 

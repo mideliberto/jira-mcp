@@ -2,6 +2,35 @@
 
 ## 2026-12-02
 
+### DEV-0054: value resolution for every site (priority, issue type, options, fields by name, parent, defaults)
+**Origin:** Mike, 2026-12-02: "the MCP should make some of this stuff easier ... priority wrong on a few initial tries". Dev item DEV-0054.
+**Changes:**
+- New `jira_mcp/resolve.py`:
+  - createmeta / editmeta cache, per client, 10 min TTL, dropped on any Jira 400
+  - issue type / priority / option matching: any case, unique prefix; priority aliases high<->P2, medium<->P3, low<->P4, highest<->P1, urgent/critical -> top
+  - `fields={name: value}` encoder (options referenced by id; dates, labels, users, ADF through `cma_fields.encode_value`)
+  - hierarchy-checked `parent`
+  - `JIRA_DEFAULTS` env (`{"fields": {...}, "projects": {"KEY": {...}}}`)
+  - Jira 400 enrichment with allowed values
+  - `describe_create` tool (tool count 30)
+- `cma_fields.py`: `FieldResolver.encode` body moved to module `encode_value()` (shared; behaviour unchanged).
+- `jira_client.py`: `JiraFieldError(ValueError)` carries Jira's `errors` on create/update 400 (message text unchanged).
+- `server.py` (entry point):
+  - `create_issue` / `update_issue` take `fields` and `parent`; `parent_key` / `epic_link` are aliases (Epic Link `customfield_10014` no longer written).
+  - issue_type and priority are resolved before the call; the CMA `P3` default only when priority is on the screen.
+  - Instructions rewritten for the new rules.
+- Tests:
+  - `tests/test_resolve.py` (32 new) plus createmeta fixtures in conftest; 231 total.
+  - `test_adf` / `test_server_tools` create tests now seed or queue createmeta.
+**Live check (MDRN ENG, silent scheme, via the tool functions):**
+- describe_create: P1-P4, parent Epic, 14 Client options.
+- ENG-443: priority "high" -> P2, Client "mcf" -> MCF, parent ENG-440.
+- ENG-444: JIRA_DEFAULTS Client "MDRN (internal)" applied and reported, epic_link alias -> parent.
+- Refused before Jira (nothing created): priority "Medium-ish", parent ENG-441 (Task under Task), Client "Acme".
+- ENG-442 update: "urgent" -> P1, "cross" -> Cross-client.
+**Not checked live:** CMA and PWP sites. No credentials for them on this PC; their offline tests pass.
+**Status:** committed. The editable install means mdrn/mcf get it on the next jira-mdrn restart. Push waits for the Mac copy check.
+
 ### create_issue: no hardcoded priority default
 **Origin:** Mike, 2026-12-02; MDRN ENG create failed `{'priority': 'The priority selected is invalid.'}` (ENG scheme is P1-P4).
 **Changes:** `JiraClient.create_issue` no longer sends `priority: Medium` when none is given; Jira applies the

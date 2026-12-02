@@ -6,7 +6,7 @@ import pytest
 
 from jira_mcp import server
 from jira_mcp.adf import md_to_adf
-from tests.conftest import SITE_FIELDS
+from tests.conftest import SITE_FIELDS, meta_fields, meta_types, pri
 
 
 @pytest.fixture
@@ -19,32 +19,37 @@ def use(monkeypatch):
 
 def test_tool_list():
     names = {t.name for t in asyncio.run(server.mcp.list_tools())}
-    assert len(names) == 29
-    assert {"find_by_vault_id", "list_statuses", "validate_jql"} <= names
+    assert len(names) == 30
+    assert {"find_by_vault_id", "list_statuses", "validate_jql", "describe_create"} <= names
 
 
 def test_create_issue_cma_fields(cma, use):
     use(cma)
     cma._request.add(200, SITE_FIELDS)
+    cma._request.add(200, meta_types(("1", "Maintenance", 0)))
+    cma._request.add(200, meta_fields(pri("P1", "P2", "P3")))
     cma._request.add(201, {"key": "IT-7", "id": "7"})
-    out = server.create_issue(project="IT", issue_type="Maintenance", summary="s", vault_id="ISS-0007",
+    out = server.create_issue(project="IT", issue_type="maintenance", summary="s", vault_id="ISS-0007",
                               cma_fields={"waiting_on": "Vendor", "systems": ["ERP"]})
     assert out["key"] == "IT-7"
-    f = cma._request.calls[1]["json"]["fields"]
-    assert f["customfield_10100"] == "ISS-0007"
-    assert f["customfield_10103"] == {"value": "Vendor"}
-    assert f["customfield_10106"] == [{"value": "ERP"}]
-    assert f["priority"] == {"name": "P3"}  # CMA default, not Medium
+    body = cma._request.calls[3]["json"]["fields"]
+    assert body["issuetype"] == {"name": "Maintenance"}   # resolved, case-insensitive
+    assert body["customfield_10100"] == "ISS-0007"
+    assert body["customfield_10103"] == {"value": "Vendor"}
+    assert body["customfield_10106"] == [{"value": "ERP"}]
+    assert body["priority"] == {"name": "P3"}  # CMA default, not Medium
 
 
 def test_create_issue_pwp_unchanged(pwp, use):
     use(pwp)
+    pwp._request.add(200, meta_types(("5", "Normal Change", 0)))
+    pwp._request.add(200, meta_fields(pri("Highest", "High", "Medium", "Low")))
     pwp._request.add(201, {"key": "ITCM-1", "id": "1"})
     server.create_issue(project="ITCM", issue_type="Normal Change", summary="s", risk_level="Low")
-    f = pwp._request.calls[0]["json"]["fields"]
+    f = pwp._request.calls[2]["json"]["fields"]
     assert "priority" not in f  # no hardcoded default; the project's scheme default applies
     assert f["customfield_10059"] == {"value": "Low"}
-    assert len(pwp._request.calls) == 1  # no GET /field on SITE-A
+    assert not any(c["endpoint"] == "/rest/api/3/field" for c in pwp._request.calls)  # no GET /field on SITE-A
 
 
 def test_cma_fields_refused_on_pwp(pwp, use):

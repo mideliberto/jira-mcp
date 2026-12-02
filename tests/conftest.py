@@ -91,6 +91,52 @@ def stub_mcp():
     return StubMCP()
 
 
+# createmeta payloads (shapes as returned by MDRN, 2026-12-02)
+def meta_types(*types):
+    """(id, name, hierarchyLevel) -> GET /issue/createmeta/{p}/issuetypes body."""
+    return {"issueTypes": [{"id": i, "name": n, "hierarchyLevel": lvl, "subtask": lvl < 0} for i, n, lvl in types],
+            "total": len(types)}
+
+
+def mf(fid, name, stype="string", custom=None, allowed=None, required=False, items=None):
+    """One createmeta / editmeta field."""
+    schema = {"type": stype}
+    if custom:
+        schema["custom"] = f"com.atlassian.jira.plugin.system.customfieldtypes:{custom}"
+    if items:
+        schema["items"] = items
+    f = {"fieldId": fid, "key": fid, "name": name, "required": required, "schema": schema}
+    if allowed is not None:
+        f["allowedValues"] = allowed
+    return f
+
+
+def meta_fields(*fields):
+    return {"fields": list(fields), "total": len(fields)}
+
+
+def pri(*names):
+    return mf("priority", "Priority", "priority", allowed=[{"id": str(i + 1), "name": n} for i, n in enumerate(names)])
+
+
+def seed_meta(client, project, types, fields_by_type_id):
+    """Pre-load resolve.py's createmeta cache so a test queues only the calls it is about."""
+    import time
+    from jira_mcp import resolve
+    now = time.monotonic()
+    cache = client.__dict__.setdefault("_meta_cache", {})
+    cache[f"types:{project}"] = (now, [{"id": t["id"], "name": t["name"], "level": t["hierarchyLevel"],
+                                        "subtask": t["subtask"]} for t in types["issueTypes"]])
+    for tid, body in fields_by_type_id.items():
+        cache[f"create:{project}:{tid}"] = (now, [resolve._norm(f) for f in body["fields"]])
+
+
+CLIENT_OPTS = [{"id": str(10200 + i), "value": v}
+               for i, v in enumerate(["MCF", "DHR", "MDRN (internal)", "Cross-client", "Shore", "Sparrow House"])]
+CLIENT = mf("customfield_10098", "Client", "option", "select", CLIENT_OPTS)
+ENG_TYPES = meta_types(("10000", "Epic", 1), ("10015", "Task", 0), ("10016", "Sub-task", -1))
+
+
 # GET /rest/api/3/field payload used by resolver tests
 def field(fid, name, custom):
     return {"id": fid, "name": name, "custom": True,

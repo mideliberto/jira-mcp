@@ -223,54 +223,7 @@ class FieldResolver:
     def encode(self, key_or_name: str, value: Any) -> tuple[str, Any]:
         """Return (field_id, REST v3 value). None clears the field."""
         key = self._key(key_or_name)
-        f = self.fields[key]
-        t = f["custom_type"]
-        if value is None:
-            return f["id"], None
-        if t == "gh-lexo-rank":
-            raise ValueError("Rank is set with bulk.set_rank, not as a field value")
-        if t in ("textfield", "url"):
-            return f["id"], str(value)
-        if t == "textarea":
-            return f["id"], value if isinstance(value, dict) else self.client._to_adf(str(value))
-        if t in ("select", "radiobuttons"):
-            return f["id"], value if isinstance(value, dict) else {"value": str(value)}
-        if t in ("multiselect", "multicheckboxes"):
-            vals = [value] if isinstance(value, (str, dict)) else list(value)
-            return f["id"], [v if isinstance(v, dict) else {"value": str(v)} for v in vals]
-        if t == "labels":
-            vals = [value] if isinstance(value, str) else list(value)
-            bad = [v for v in vals if not isinstance(v, str) or not v or re.search(r"\s", v)]
-            if bad:
-                raise ValueError(f"{f['name']}: labels cannot be empty or contain spaces: {bad}")
-            return f["id"], vals
-        if t == "datepicker":
-            if isinstance(value, (datetime.date, datetime.datetime)):
-                value = value.strftime("%Y-%m-%d")
-            if not isinstance(value, str) or not _DATE_RE.match(value):
-                raise ValueError(f"{f['name']}: date must be YYYY-MM-DD, got {value!r}")
-            return f["id"], value
-        if t == "float":
-            return f["id"], float(value)
-        if t == "userpicker":
-            if isinstance(value, dict) and value.get("accountId"):
-                return f["id"], value
-            if isinstance(value, str) and value.strip():
-                return f["id"], {"accountId": value.strip()}
-            raise ValueError(f"{f['name']}: user field needs an accountId, got {value!r}")
-        if t == "datetime":
-            if isinstance(value, datetime.datetime):
-                if value.tzinfo is None:
-                    raise ValueError(f"{f['name']}: datetime needs a time zone, got {value!r}")
-                return f["id"], value.strftime("%Y-%m-%dT%H:%M:%S.000%z")
-            if not isinstance(value, str) or not _DATETIME_RE.match(value):
-                raise ValueError(f"{f['name']}: datetime must be ISO 8601 with time and offset "
-                                 f"(e.g. 2026-11-02T09:00:00.000-0600), got {value!r}")
-            return f["id"], value
-        if t == CMDB_TYPE:
-            return f["id"], encode_assets(value, f["name"])
-        # other types (e.g. JSM Major incident): pass through unchanged
-        return f["id"], value
+        return encode_value(self.client, self.fields[key], value)
 
     def encode_many(self, values: dict[str, Any]) -> dict[str, Any]:
         """{friendly key or Jira name: plain value} -> {field_id: REST value}."""
@@ -300,6 +253,58 @@ class FieldResolver:
             else:
                 out[key] = value
         return out
+
+
+def encode_value(client: JiraClient, f: dict[str, Any], value: Any) -> tuple[str, Any]:
+    """Encode a plain value for field f ({id, name, custom_type}) -> (field_id, REST v3 value). None clears.
+    Shared by the CMA FieldResolver and resolve.py (every site)."""
+    t = f["custom_type"]
+    if value is None:
+        return f["id"], None
+    if t == "gh-lexo-rank":
+        raise ValueError("Rank is set with bulk.set_rank, not as a field value")
+    if t in ("textfield", "url"):
+        return f["id"], str(value)
+    if t == "textarea":
+        return f["id"], value if isinstance(value, dict) else client._to_adf(str(value))
+    if t in ("select", "radiobuttons"):
+        return f["id"], value if isinstance(value, dict) else {"value": str(value)}
+    if t in ("multiselect", "multicheckboxes"):
+        vals = [value] if isinstance(value, (str, dict)) else list(value)
+        return f["id"], [v if isinstance(v, dict) else {"value": str(v)} for v in vals]
+    if t == "labels":
+        vals = [value] if isinstance(value, str) else list(value)
+        bad = [v for v in vals if not isinstance(v, str) or not v or re.search(r"\s", v)]
+        if bad:
+            raise ValueError(f"{f['name']}: labels cannot be empty or contain spaces: {bad}")
+        return f["id"], vals
+    if t == "datepicker":
+        if isinstance(value, (datetime.date, datetime.datetime)):
+            value = value.strftime("%Y-%m-%d")
+        if not isinstance(value, str) or not _DATE_RE.match(value):
+            raise ValueError(f"{f['name']}: date must be YYYY-MM-DD, got {value!r}")
+        return f["id"], value
+    if t == "float":
+        return f["id"], float(value)
+    if t == "userpicker":
+        if isinstance(value, dict) and value.get("accountId"):
+            return f["id"], value
+        if isinstance(value, str) and value.strip():
+            return f["id"], {"accountId": value.strip()}
+        raise ValueError(f"{f['name']}: user field needs an accountId, got {value!r}")
+    if t == "datetime":
+        if isinstance(value, datetime.datetime):
+            if value.tzinfo is None:
+                raise ValueError(f"{f['name']}: datetime needs a time zone, got {value!r}")
+            return f["id"], value.strftime("%Y-%m-%dT%H:%M:%S.000%z")
+        if not isinstance(value, str) or not _DATETIME_RE.match(value):
+            raise ValueError(f"{f['name']}: datetime must be ISO 8601 with time and offset "
+                             f"(e.g. 2026-11-02T09:00:00.000-0600), got {value!r}")
+        return f["id"], value
+    if t == CMDB_TYPE:
+        return f["id"], encode_assets(value, f["name"])
+    # other types (e.g. JSM Major incident): pass through unchanged
+    return f["id"], value
 
 
 def encode_assets(value: Any, name: str = "Assets field") -> list[dict[str, str]]:

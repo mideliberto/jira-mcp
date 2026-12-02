@@ -12,6 +12,14 @@ import requests
 from jira_mcp.field_mappings import map_custom_fields, reverse_map_fields
 
 
+class JiraFieldError(ValueError):
+    """A 400 from create/update. .errors = Jira's {field id: message} (the server adds allowed values)."""
+
+    def __init__(self, message: str, errors: Optional[dict[str, Any]] = None) -> None:
+        super().__init__(message)
+        self.errors = errors or {}
+
+
 class JiraClient:
     """HTTP client for Jira Cloud REST API."""
 
@@ -466,7 +474,7 @@ class JiraClient:
             error_data = response.json()
             errors = error_data.get("errors", {})
             error_messages = error_data.get("errorMessages", [])
-            raise ValueError(f"Create failed: {errors} {error_messages}")
+            raise JiraFieldError(f"Create failed: {errors} {error_messages}", errors)
 
         if response.status_code == 404:
             raise ValueError(f"Project or issue type not found: {project}/{issue_type}")
@@ -570,7 +578,7 @@ class JiraClient:
 
         if response.status_code == 400:
             error_data = response.json()
-            raise ValueError(f"Update failed: {error_data}")
+            raise JiraFieldError(f"Update failed: {error_data}", error_data.get("errors"))
 
         response.raise_for_status()
 
