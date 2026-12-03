@@ -17,6 +17,13 @@ MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work ite
 - **Delete issues** - cleanup with safety confirmation (⚠️ permanent)
 - **Search users** - resolve names/emails to account IDs
 - **Attach files** to issues
+- **Resolves values for the caller** (create/update): issue type, priority and select options match in any case
+  or by unique prefix; priority aliases (`high` ↔ `P2`, `urgent` → top); `fields={"Client": "MCF"}` by field
+  name; `parent=` for epics and sub-tasks, checked against the hierarchy. Bad values are refused before Jira is
+  called, with the allowed values listed. See [docs/jira-mcp.md](docs/jira-mcp.md#value-resolution).
+- **`describe_create(project, issue_type?)`** - what a project accepts: types, required fields, allowed values,
+  priorities, parent rules, this registration's defaults
+- **Per-registration defaults** via `JIRA_DEFAULTS` env
 
 ## Installation
 
@@ -72,6 +79,12 @@ Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_
   }
 }
 ```
+
+Optional env:
+- `JIRA_CONFIG_PATH`: credentials file for a site other than the default.
+- `JIRA_DEFAULTS`: JSON defaults applied on create when the field is on the screen and the caller didn't
+  set it, e.g. `{"fields": {"Client": "MCF"}, "projects": {"ENG": {"Client": "MDRN (internal)"}}}`.
+  The result reports `defaults_applied`.
 
 ### 3. Restart Claude Desktop
 

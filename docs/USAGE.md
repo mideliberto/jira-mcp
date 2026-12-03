@@ -84,19 +84,23 @@ Create a new issue with optional hierarchy (Epic → Task → Subtask).
 | issue_type | string | Yes | Issue type name |
 | summary | string | Yes | Issue title |
 | description | string | No | Issue description |
-| priority | string | No | "High", "Medium", "Low" (default: Medium) |
+| priority | string | No | Name in the project's scheme, any case or unique prefix; aliases `high` ↔ `P2` etc. Omit for the project default. |
 | assignee | string | No | Email or account ID |
 | labels | list[str] | No | Label names |
 | components | list[str] | No | Component names |
-| parent_key | string | No | Parent issue for Sub-task |
-| epic_link | string | No | Epic key for Task |
+| fields | dict | No | Any screen field by name, e.g. `{"Client": "MCF", "Due date": "2026-12-15"}` |
+| parent | string | No | Parent key: epic for a Task, Task for a Sub-task (checked by hierarchy level) |
+| parent_key / epic_link | string | No | Aliases for `parent` |
+
+Not sure what a project accepts? `describe_create(project, issue_type)` lists required fields, allowed values,
+priorities and parent rules. See [jira-mcp.md](jira-mcp.md#value-resolution).
 
 **Issue Types by Project:**
 
 ITPROJ:
 - `Epic` - Top-level project container
-- `Task` - Work item (can link to Epic via epic_link)
-- `Sub-task` - Child of Task (requires parent_key)
+- `Task` - Work item (child of an Epic via `parent`)
+- `Sub-task` - Child of Task (requires `parent`)
 
 ITHELP:
 - `[System] Service request`
@@ -120,7 +124,7 @@ task = create_issue(
     issue_type="Task",
     summary="Phase 1: Planning",
     description="Document current state and requirements",
-    epic_link="ITPROJ-42"
+    parent="ITPROJ-42"
 )
 # Returns: {"key": "ITPROJ-43", "url": "https://..."}
 
@@ -129,7 +133,7 @@ subtask = create_issue(
     project="ITPROJ",
     issue_type="Sub-task",
     summary="Document current mailbox sizes",
-    parent_key="ITPROJ-43"
+    parent="ITPROJ-43"
 )
 # Returns: {"key": "ITPROJ-44", "url": "https://..."}
 ```
@@ -146,10 +150,12 @@ Update fields on an existing issue.
 | issue_key | string | Yes | Issue key |
 | summary | string | No | New title |
 | description | string | No | New description |
-| priority | string | No | "High", "Medium", "Low" |
+| priority | string | No | Resolved against the issue's edit screen (same matching as create) |
 | assignee | string | No | Email or account ID |
 | labels | list[str] | No | Replaces existing labels |
 | components | list[str] | No | Replaces existing components |
+| fields | dict | No | Any editable field by name |
+| parent | string | No | New parent key (checked by hierarchy level) |
 
 **Note:** At least one field must be provided.
 

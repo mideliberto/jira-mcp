@@ -1,6 +1,6 @@
 # jira-mcp Tool Reference
 
-Jira Cloud integration server with 10 tools for managing work items.
+Jira Cloud integration server (30 tools; this page covers the core ones). Sites: PWP, CMA, MDRN.
 
 ## Prerequisites
 
@@ -19,13 +19,38 @@ Jira Cloud integration server with 10 tools for managing work items.
 
 ---
 
-## Create & Update (3 tools)
+## Create & Update (4 tools)
 
 | Tool | Description | Parameters |
 |------|-------------|------------|
-| `create_issue` | Create epic/task/subtask | `project`, `issue_type`, `summary`, `description`, `priority`, `assignee`, `labels`, `components`, `parent_key`, `epic_link`, `work_type`, `risk_level`, `approvers`, `affected_systems`, `implementation_window_start`, `implementation_window_end`, `rollback_plan`, `custom_fields` |
-| `update_issue` | Update issue fields | `issue_key`, `summary`, `description`, `priority`, `assignee`, `labels`, `components`, `work_type`, `risk_level`, `approvers`, `affected_systems`, `implementation_window_start`, `implementation_window_end`, `rollback_plan`, `custom_fields` |
+| `describe_create` | What a project/type accepts | `project`, `issue_type?` → issue_types, required/optional fields with allowed values, priorities, parent (required/optional) + parent_types, defaults |
+| `create_issue` | Create epic/task/subtask | `project`, `issue_type`, `summary`, `description`, `priority`, `assignee`, `labels`, `components`, `fields`, `parent` (`parent_key` / `epic_link` = aliases), `work_type`, `risk_level`, `approvers`, `affected_systems`, `implementation_window_start`, `implementation_window_end`, `rollback_plan`, `custom_fields`, `vault_id`, `cma_fields` |
+| `update_issue` | Update issue fields | `issue_key`, `summary`, `description`, `priority`, `assignee`, `labels`, `components`, `fields`, `parent`, `work_type`, `risk_level`, `approvers`, `affected_systems`, `implementation_window_start`, `implementation_window_end`, `rollback_plan`, `custom_fields`, `vault_id`, `cma_fields` |
 | `add_comment` | Add comment to issue | `issue_key`, `body` |
+
+### Value resolution
+
+create_issue / update_issue read the project's create (or the issue's edit) screen, cached 10 minutes, and
+resolve values before calling Jira:
+
+- **Issue type, priority, select / multi-select / radio options:** exact match in any case, then a unique
+  prefix (`"mdrn"` → `MDRN (internal)`).
+- **Priority:** omit it for the project default (no `Medium` is sent any more). Aliases apply only when there is
+  no exact match: `urgent` / `critical` / `highest` → the scheme's top, `high` ↔ `P2`, `medium` ↔ `P3`,
+  `low` ↔ `P4`, `lowest` → the bottom. Schemes differ per project (MDRN ENG accepts only P1-P4).
+- **`fields={"<field name>": value}`:** names come from the screen (no `customfield_` ids). Dates, numbers, users
+  (email or accountId), labels and text are encoded by type. Reserved names (project, issuetype, summary,
+  description, priority, parent) are refused; use the dedicated arguments. `custom_fields` stays the raw escape
+  hatch and is passed through untouched.
+- **`parent`:** epic for a standard issue, standard issue for a sub-task; a sub-task without one, or a parent
+  of the wrong level, is refused with each level's types named. `parent_key` / `epic_link` are aliases
+  (`epic_link` no longer writes `customfield_10014`).
+- **Refusals (nothing sent):** `invalid_value: <field> '<given>' for <project>/<type>; allowed: [...]`,
+  `unknown_field: ...`, `reserved_field: ...`, `missing_parent` / `invalid_parent`.
+- **Jira 400s** on create/update come back with the allowed values for each failing field appended.
+- **`JIRA_DEFAULTS`** env (per registration): `{"fields": {...}, "projects": {"KEY": {...}}}`. A default
+  applies only when the field is on that screen and the caller didn't set it; the result lists
+  `defaults_applied`.
 
 ---
 
