@@ -2,6 +2,15 @@
 
 ## 2026-12-02
 
+### Readable Jira HTTP errors (handoff 2026-12-02_2045_pc_dev_jira-delete-403)
+**Origin:** MDRN `delete_issue` on ENG-440..444 returned a bare `403 Client Error: Forbidden for url: ...`; Jira's body was dropped.
+**Changes:**
+- `jira_client.py`: `describe_error(response)` builds `Jira HTTP <status> <reason> on <METHOD> <path>; errorMessages=[...]; errors={...}; request_id=<x-arequestid>`. `_request` (and the attach_file multipart POST) return responses whose `raise_for_status()` raises `JiraHTTPError` (a `requests.HTTPError` subclass, `.response` set) with that message, so every existing `raise_for_status()` call site and mdrn-jira's `J._request` callers get the detail without code changes.
+- `delete_issue` 403: the detailed message plus a hint (needs the "Delete issues" permission; nothing deleted). `attach_file` 403 appends the detail.
+- Tests: `tests/test_error_detail.py` (5); 236 total.
+**Live (read-only):** GET ENG-999999 -> `Jira HTTP 404 Not Found on GET /rest/api/3/issue/ENG-999999; errorMessages=['Issue does not exist or you do not have permission to see it.']; request_id=...`.
+**403 cause:** `mypermissions` for the token user (Mike, site admin): DELETE_ISSUES false on ENG and MDRN. A permission-scheme setting; not changed.
+
 ### DEV-0054: value resolution for every site (priority, issue type, options, fields by name, parent, defaults)
 **Origin:** Mike, 2026-12-02: "the MCP should make some of this stuff easier ... priority wrong on a few initial tries". Dev item DEV-0054.
 **Changes:**

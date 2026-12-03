@@ -267,6 +267,12 @@ This is for cleanup and testing only.
 }
 ```
 
+**Error (no Delete issues permission):**
+```
+ValueError: Jira HTTP 403 Forbidden on DELETE /rest/api/3/issue/ENG-441; errorMessages=[...]; request_id=...;
+hint: the token user needs the 'Delete issues' permission in this project's permission scheme (nothing was deleted)
+```
+
 **Error (without confirmation):**
 ```
 ValueError: delete_issue requires confirm_delete=True. This will permanently

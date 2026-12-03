@@ -6,10 +6,50 @@ HTTP client for Jira Cloud REST API using Basic Auth.
 
 import base64
 from typing import Any, Optional
+from urllib.parse import urlsplit
 
 import requests
 
 from jira_mcp.field_mappings import map_custom_fields, reverse_map_fields
+
+
+class JiraHTTPError(requests.HTTPError):
+    """HTTPError whose message carries Jira's error body. Still a requests.HTTPError for existing callers."""
+
+
+def describe_error(response: requests.Response) -> str:
+    """'Jira HTTP 403 Forbidden on DELETE /rest/api/3/issue/X; errorMessages=[...]; errors={...}; request_id=...'"""
+    req = getattr(response, "request", None)
+    method = getattr(req, "method", None) or ""
+    path = urlsplit(getattr(req, "url", None) or response.url or "").path
+    head = f"Jira HTTP {response.status_code} {response.reason or ''}".rstrip()
+    parts = [f"{head} on {method} {path}".rstrip()]
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if isinstance(body, dict):
+        if body.get("errorMessages"):
+            parts.append(f"errorMessages={body['errorMessages']}")
+        if body.get("errors"):
+            parts.append(f"errors={body['errors']}")
+        if body.get("message"):
+            parts.append(f"message={body['message']}")
+    elif response.text:
+        parts.append(f"body={response.text[:300]}")
+    rid = response.headers.get("x-arequestid")
+    if rid:
+        parts.append(f"request_id={rid}")
+    return "; ".join(parts)
+
+
+def with_detail(response: requests.Response) -> requests.Response:
+    """Make response.raise_for_status() raise JiraHTTPError with describe_error() as the message."""
+    def raise_for_status() -> None:
+        if response.status_code >= 400:
+            raise JiraHTTPError(describe_error(response), response=response)
+    response.raise_for_status = raise_for_status
+    return response
 
 
 class JiraFieldError(ValueError):
@@ -77,7 +117,7 @@ class JiraClient:
             timeout=30,
         )
 
-        return response
+        return with_detail(response)
 
     def search_issues(
         self,
@@ -758,6 +798,10 @@ class JiraClient:
             error_data = response.json()
             raise ValueError(f"Delete failed: {error_data}")
 
+        if response.status_code == 403:
+            raise ValueError(f"{describe_error(response)}; hint: the token user needs the 'Delete issues' "
+                             f"permission in this project's permission scheme (nothing was deleted)")
+
         response.raise_for_status()
 
         return {
@@ -843,18 +887,18 @@ class JiraClient:
         }
 
         with open(file_path, "rb") as f:
-            response = requests.post(
+            response = with_detail(requests.post(
                 url,
                 headers=headers,
                 files={"file": (filename, f)},
                 timeout=30,
-            )
+            ))
 
         if response.status_code == 404:
             raise ValueError(f"Issue not found: {issue_key}")
 
         if response.status_code == 403:
-            raise ValueError(f"Attachments disabled or no permission for {issue_key}")
+            raise ValueError(f"Attachments disabled or no permission for {issue_key}: {describe_error(response)}")
 
         if response.status_code == 400:
             error_data = response.json()

@@ -120,6 +120,17 @@ Move ITPROJ-42 to In Progress
 | ITHELP | IT Help Desk | Service request, Incident, Question |
 | ITCM | Change Management | (varies) |
 
+## Errors
+
+A failed Jira call reports Jira's own reason, never a bare `403 Client Error`:
+
+```
+Jira HTTP 403 Forbidden on DELETE /rest/api/3/issue/ENG-441; errorMessages=[...]; errors={...}; request_id=<x-arequestid>
+```
+
+Report it verbatim; `request_id` is what Atlassian support asks for. Library callers get `JiraHTTPError` (a `requests.HTTPError` with `.response`) from `response.raise_for_status()`.
+`delete_issue` on a 403 adds a hint: the token user needs **Delete issues** in that project's permission scheme.
+
 ## Documentation
 
 - [USAGE.md](docs/USAGE.md) - Complete tool reference with examples
