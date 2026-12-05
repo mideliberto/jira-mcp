@@ -118,7 +118,7 @@ ENG-442 Task updated via custom_fields to Client "MDRN (internal)" + parent ENG-
 - Created tests/test_search.py and tests/test_get.py
 - Created scripts/test_phase2.py integration test
 - Verified against ITHELP project (not IT as originally assumed)
-**Commits:** 44a7aa1
+**Commits:** 6808ba2 (was 44a7aa1, lost in the 2026-02-04 history rewrite; replacement inferred: the only commit with the "Phase 2" subject and the first adding search/jql)
 **Status:** Complete
 **Notes:** Jira API changed - /rest/api/3/search returns 410 Gone, must use /rest/api/3/search/jql
 
