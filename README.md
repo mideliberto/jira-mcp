@@ -17,6 +17,9 @@ MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work ite
 - **Delete issues** - cleanup with safety confirmation (⚠️ permanent)
 - **Search users** - resolve names/emails to account IDs
 - **Attach files** to issues
+- **Worklogs** - `add_worklog` (preview by default, `apply=True` posts), `get_worklogs`, `log_worklogs_csv`
+  (batch from a `key,action,hours,date,start,text,status` CSV). Ask/Epic refused, Billing resolved up the parent
+  chain, duplicates (same start + duration) reported `already_logged`. See [docs/USAGE.md](docs/USAGE.md#worklogs).
 - **Resolves values for the caller** (create/update): issue type, priority and select options match in any case
   or by unique prefix; priority aliases (`high` ↔ `P2`, `urgent` → top); `fields={"Client": "MCF"}` by field
   name; `parent=` for epics and sub-tasks, checked against the hierarchy. Bad values are refused before Jira is

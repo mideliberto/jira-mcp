@@ -1,5 +1,21 @@
 # DEVLOG
 
+## 2026-12-05
+
+### Worklog tools (handoff 2026-12-04_2155_pc_dev_jira-worklogs-and-estimates)
+**Origin:** MCF had to run mdrn-jira `_tools/log_time.py` by hand once per worklog (12 posted 2026-12-04, ids 10085-10096). Mike approved ("yes please to both"; Dev: "do 2").
+**Changes:**
+- New `jira_mcp/worklogs.py`, three tools (count 33):
+  - `add_worklog(issue_key, hours, comment, date, start, apply=False)`;
+  - `get_worklogs(issue_key)`;
+  - `log_worklogs_csv(csv_path, apply=False)`.
+- The rules are those of `log_time.py`: preview by default; Ask and Epic refused; Billing / Billing role resolved up the parent chain; an MCF-* issue with no Billing is refused; 0 < h <= 12; `notifyUsers=false`. Two differences:
+  - the UTC offset uses the US DST rule (log_time.py's month rule was wrong in early March and early November);
+  - a worklog with the same start and duration as one already on the issue is reported `already_logged` and not posted.
+- CSV batch: preview table first. `apply` posts nothing if any row is refused, stops at the first post error, and doesn't edit the CSV.
+- `server.py` (entry point): import, register, docstring and instructions. `tests/test_worklogs.py` (21); 256 total.
+**Live (read-only, MDRN site):** `get_worklogs ENG-87` returns 10085. A re-preview of that row reports `already_logged` 10085. ENG-1 is refused as an Epic. The MCF CSV preview skips all 12 rows as POSTED.
+
 ## 2026-12-02
 
 ### Readable Jira HTTP errors (handoff 2026-12-02_2045_pc_dev_jira-delete-403)

@@ -19,8 +19,9 @@ def use(monkeypatch):
 
 def test_tool_list():
     names = {t.name for t in asyncio.run(server.mcp.list_tools())}
-    assert len(names) == 30
-    assert {"find_by_vault_id", "list_statuses", "validate_jql", "describe_create"} <= names
+    assert len(names) == 33
+    assert {"find_by_vault_id", "list_statuses", "validate_jql", "describe_create",
+            "add_worklog", "get_worklogs", "log_worklogs_csv"} <= names
 
 
 def test_create_issue_cma_fields(cma, use):

@@ -324,6 +324,22 @@ attach_file(
 
 ---
 
+### Worklogs
+
+Rules (same as mdrn-jira `_tools/log_time.py`, HOW-WE-LOG-TIME.md): never on an Ask (type or `ask` label) or an Epic; Billing / Billing role come from the issue, else the nearest parent; an `MCF-*` issue with no Billing is refused; `0 < hours <= 12`; `start` is HH:MM America/Chicago on `date` (US DST rule). Users are not notified. A worklog with the same start and duration already on the issue is reported `already_logged` and never posted twice.
+
+```python
+get_worklogs("ENG-87")              # {issue_key, count, total_hours, worklogs: [{id, author, started, hours, comment}]}
+add_worklog("ENG-87", 0.25, "CHI step 0 captures", date="2026-12-04", start="17:05")              # result: preview
+add_worklog("ENG-87", 0.25, "CHI step 0 captures", date="2026-12-04", start="17:05", apply=True)  # result: posted, worklog_id
+log_worklogs_csv(r"C:\...\JIRA-LOAD-2026-12-04.csv")              # preview table
+log_worklogs_csv(r"C:\...\JIRA-LOAD-2026-12-04.csv", apply=True)  # posts the ok rows
+```
+
+CSV columns: `key, action, hours, date, start, text, status`. Only `action=worklog` rows whose status does not start with `POSTED` are used. Every row is checked first; with `apply=True` nothing is posted if any row is refused. Posting stops at the first error (later rows `not_posted`). The CSV is not edited: mark posted rows `POSTED worklog <id>` from the returned `rows`.
+
+---
+
 ## Common Workflows
 
 ### Project Decomposition

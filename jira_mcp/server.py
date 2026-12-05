@@ -4,7 +4,7 @@ Jira MCP Server
 
 MCP server for Jira Cloud integration, enabling Claude to manage work items.
 
-Exposes 30 tools:
+Exposes 33 tools:
 - describe_create: what a project / issue type accepts (fields, allowed values, priorities, parent types)
 - search_issues: Search with JQL
 - get_issue: Get full issue details
@@ -25,6 +25,7 @@ Exposes 30 tools:
 - list_statuses: statuses of a project per issue type
 - validate_jql: strict JQL validation on the site
 - find_by_vault_id: CMA only, issue(s) by Vault ID (exact match)
+- add_worklog / get_worklogs / log_worklogs_csv: time logging (preview by default; Ask/Epic refused; Billing chain)
 Library (no tools) for scripts: bulk.py, search_paging.py, vault_ids.vault_id_index, cma_fields.FieldResolver, retry.py,
 adf.py (md_to_adf / adf_to_text / validate_adf; CMA rich text)
 """
@@ -39,7 +40,7 @@ from jira_mcp.jira_client import JiraClient, JiraFieldError
 from jira_mcp import resolve
 from jira_mcp import internal_notes, comments, delete_comment as _delete_comment_mod
 from jira_mcp import links, metadata, boards
-from jira_mcp import statuses, jql, vault_ids
+from jira_mcp import statuses, jql, vault_ids, worklogs
 from jira_mcp.cma_fields import get_resolver, is_cma
 from jira_mcp.adf import adf_to_text, md_to_adf
 from jira_mcp import retry
@@ -70,6 +71,7 @@ list_filters / create_filter / list_boards / create_board / get_board_configurat
 list_statuses: statuses per issue type for a project (check every status is on a board column).
 validate_jql: validate JQL queries on the site (strict); returns errors per query.
 find_by_vault_id: CMA only. Find issues by Vault ID (exact match).
+add_worklog / get_worklogs / log_worklogs_csv: log time (preview by default, apply=True posts, users not notified). Never on an Ask or Epic; an MCF-* issue needs Billing on it or a parent; 0 < hours <= 12; start is HH:MM America/Chicago. Call get_worklogs before posting more; a worklog with the same start and duration is reported already_logged, not reposted. log_worklogs_csv(csv_path) takes columns key, action, hours, date, start, text, status (action=worklog rows not POSTED); posts nothing if any row is refused; does not edit the CSV.
 search_issues paging: pass next_page_token from the previous result; None means last page.
 
 When to Use
@@ -131,6 +133,7 @@ boards.register(mcp, _get_client)
 statuses.register(mcp, _get_client)
 jql.register(mcp, _get_client)
 vault_ids.register(mcp, _get_client)
+worklogs.register(mcp, _get_client)
 resolve.register(mcp, _get_client)
 
 
