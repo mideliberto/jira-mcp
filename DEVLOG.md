@@ -1,5 +1,18 @@
 # DEVLOG
 
+## 2026-12-07
+
+### Time tracking: read, clear and set Original estimates (handoff 2026-12-07_0655_pc_dev_jira-mdrn-estimate-fields)
+**Origin:** the estimate workflow could write estimates through jira-mdrn but not read them back or clear them; `update_issue fields={"timetracking":{"originalEstimate":""}}` returned success and changed nothing; one issue holds a `0m` workaround. Mike approved 2026-12-07 (parameter changes and entry point; no new tools).
+**Changes:** c2e227d
+- `get_issue`: adds `timetracking` (Jira's object: text + `*Seconds`, `{}` = unset), `aggregatetimeoriginalestimate`, `aggregatetimespent` (seconds, null = unset).
+- `search_issues`: every requested field beyond the summary set comes back raw under its id (it was requested from Jira and dropped).
+- `update_issue fields={"timetracking": "3h" | {"originalEstimate", "remainingEstimate"}}`: durations validated (w/d/h/m, bare numbers refused); `""` / null clears through the REST `update` / `edit` operation; the result carries `timetracking` read back, and `not_applied` is raised when it does not read back as asked (also for raw `custom_fields`).
+- `create_issue(original_estimate="3h")`: new parameter, same as `fields={"timetracking": ...}`; refused if Time tracking is not on the create screen; empty refused on create.
+- Instructions line, docstrings, USAGE, jira-mcp.md, API-QUIRKS (write-form table). `tests/test_timetracking.py` (26; 23 fail on f85f999); suite 282. Tool count 33 (unchanged).
+**Live (MDRN, 2026-12-07):** read-only: ENG-314 `originalEstimate "1d"` = 28800 s (8h), editmeta / createmeta show `timetracking` (set, edit) on every ENG type. Probe on one test issue ENG-487 (summary "test", created by the new `create_issue(original_estimate="3h")`, read back 3h): the `fields` forms `""` / null / `{}` and `update` edit null / set `{}` are 204 no-ops; `update` edit `""` and `fields` with both keys `""` clear; `fields` timetracking null is a 400. Then `update_issue` set 3h -> read back 3h, clear -> read back `{}`; `search_issues` after 5 s shows `{}`. ENG-487 deleted the same session (read after delete: not found). A fresh `jira-mcp.exe` over stdio lists 33 tools with `original_estimate`.
+**Restart:** jira-mdrn (mdrn and mcf vault sessions) picks this up on its next start (editable install).
+
 ## 2026-12-05
 
 ### Worklog tools (handoff 2026-12-04_2155_pc_dev_jira-worklogs-and-estimates)

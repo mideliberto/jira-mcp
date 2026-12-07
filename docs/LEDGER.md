@@ -95,3 +95,35 @@ Line 1 of an entry: found / fixed-or-status | area | kind | severity | found by.
 - missed: ?
 - fix: 2a4d4b8 (US DST rule + already_logged duplicate guard); tests/test_worklogs.py
 - PR-0028 | refs: O1 (jira DEVLOG 2026-12-05)
+
+### LG-0721 jira-mcp get_issue / search_issues dropped time tracking
+- 2026-12-07 / 2026-12-07 | jira_client get_issue, search_issues | bug | medium | by: vault report (handoff 2026-12-07_0655)
+- what: `get_issue ENG-314` returned no time tracking although an 8h Original estimate was set; `search_issues(fields=["timetracking"])` sent the field to Jira and returned issues without it. The only read path was JQL bisection, which lags writes.
+- cause: both transforms build a fixed dict (summary set); fields Jira returned outside it were dropped. The `fields` parameter promised "Fields to return".
+- missed: no test asserted that a requested non-default field comes back; the transforms were written for a fixed read-out and the `fields` docstring was never checked against them (PR-0020).
+- fix: c2e227d; red on f85f999: test_get_issue_returns_timetracking, test_get_issue_no_estimate_is_empty_not_missing, test_search_returns_requested_timetracking fail (3 of the 23). Live: ENG-314 reads 1d / 28800 s through get_issue and search_issues. Sibling grep (`fields_data.get(` / fixed transforms): search_issues fixed in the same commit for every extra field; `*all` / `-field` specs add no keys (named limit LG-0724); worklogs/vault_ids/resolve read their own `fields=` lists and use what they request.
+- PR-0020 PR-0004 | refs: handoff 2026-12-07_0655
+
+### LG-0722 jira-mcp update_issue time tracking clear was a silent no-op (204, nothing changed)
+- 2026-12-07 / 2026-12-07 | resolve._encode, update_issue | bug | medium | by: vault report (handoff 2026-12-07_0655)
+- what: `update_issue fields={"timetracking":{"originalEstimate":""}}` returned success and the estimate stayed; the vault worked around it with `0m` (ENG-454 holds 0m, not empty; left alone).
+- cause: `_encode` passed the system type `timetracking` through raw into `fields`; Jira Cloud answers 204 to `fields.timetracking.originalEstimate` `""` / null / `{}` and ignores it (probed live, API-QUIRKS). Only the `update` / `edit` operation with `""` (or `fields` with both keys `""`) clears. The tool did not read the value back.
+- missed: the `fields=` encoder (DEV-0054) passed unknown system types through unprobed (PR-0007), and a write that Jira accepts and ignores was reported as success (PR-0008 / PR-0014: a write tool that cannot honour its target refuses). No live check covered a clear.
+- fix: c2e227d: clear sent as `update.timetracking[{edit: {originalEstimate: ""}}]`; result carries `timetracking` read back; `not_applied` when it does not read back as asked (also covers raw `custom_fields={"timetracking": ...}`, which stays raw). Red on f85f999: test_update_clear_uses_edit_operation x4 (mutant: keep the `fields` form), test_update_clear_not_applied_raises and test_update_raw_custom_fields_noop_is_caught (mutant: drop the read-back check), test_update_set_by_name_reads_back, test_update_bad_value_refused_before_put x4. Live on test issue ENG-487: set 3h -> 3h, clear -> `{}`; ENG-487 deleted. Sibling grep (raw pass-through in `_encode` / `encode_value` on the ENG screens, read-only): attachment, comment, Team (atlassian-team), fixVersions (no allowed values), issuelinks still pass raw, unprobed: named limit LG-0724. `""` on select / date / user / float is refused or a Jira 400, not silent.
+- PR-0007 PR-0008 PR-0014 | refs: handoff 2026-12-07_0655; API-QUIRKS "Time tracking"
+
+### LG-0723 jira-mcp create_issue had no checked way to set an Original estimate
+- 2026-12-07 / 2026-12-07 | create_issue | bug | low | by: vault report (handoff 2026-12-07_0655)
+- what: the proposed estimate rule needs an estimate at create; `create_issue` had no estimate parameter. `fields={"timetracking": {...}}` passed through raw and worked only by accident (undocumented, unvalidated: a bare `"3"` takes the site's default unit).
+- cause: as for LG-0722 (raw pass-through of `timetracking`).
+- missed: same gap as LG-0722: system types outside `_SYSTEM_TYPES` were never listed or probed when DEV-0054 added `fields=`.
+- fix: c2e227d: `original_estimate="3h"`, `fields={"timetracking": "3h" | {...}}`, durations w/d/h/m checked before Jira, refused when Time tracking is not on the create screen, empty refused on create. Red on f85f999: test_create_sets_original_estimate x2 (the raw dict form passes on old code, as found), test_create_estimate_with_remaining, test_create_bad_estimate_refused_before_jira x4, test_create_estimate_not_on_screen_refused, test_create_estimate_twice_refused. Live: ENG-487 created with `original_estimate="3h"`, read back 3h.
+- PR-0007 | refs: handoff 2026-12-07_0655
+
+### LG-0724 jira-mcp named limits after the time tracking fix
+- 2026-12-07 / named limit | resolve._encode, search_issues, update_issue | review-finding | low | by: Dev lane sibling hunt
+- what: (1) on the ENG screens, attachment, comment, Team (atlassian-team), fixVersions (no allowed values) and issuelinks still pass through `fields=` raw and unprobed, so a clear on them may be a silent no-op like LG-0722; (2) a single `edit` that clears one estimate and sets the other is unprobed (guarded by the read-back check); (3) `search_issues` field specs `*all` / `-name` add no extra keys; (4) clearing the Original estimate also clears the Remaining estimate (Jira behaviour, documented).
+- cause: scope (MVP on the shapes the handoff named).
+- missed: n/a (named limit).
+- fix: none; owner Dev; re-decided at the next jira-mcp field-encoding change.
+- PR-0022 PR-0034 | refs: handoff 2026-12-07_0655
