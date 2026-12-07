@@ -14,8 +14,8 @@ Jira Cloud integration server (30 tools; this page covers the core ones). Sites:
 
 | Tool | Description | Parameters |
 |------|-------------|------------|
-| `search_issues` | Search with JQL | `jql`, `max_results`, `fields` |
-| `get_issue` | Get full issue details | `issue_key` |
+| `search_issues` | Search with JQL | `jql`, `max_results`, `fields` (extra field ids, e.g. `timetracking`, come back raw), `next_page_token` |
+| `get_issue` | Get full issue details | `issue_key` → also `timetracking`, `aggregatetimeoriginalestimate`, `aggregatetimespent` |
 
 ---
 
@@ -24,7 +24,7 @@ Jira Cloud integration server (30 tools; this page covers the core ones). Sites:
 | Tool | Description | Parameters |
 |------|-------------|------------|
 | `describe_create` | What a project/type accepts | `project`, `issue_type?` → issue_types, required/optional fields with allowed values, priorities, parent (required/optional) + parent_types, defaults |
-| `create_issue` | Create epic/task/subtask | `project`, `issue_type`, `summary`, `description`, `priority`, `assignee`, `labels`, `components`, `fields`, `parent` (`parent_key` / `epic_link` = aliases), `work_type`, `risk_level`, `approvers`, `affected_systems`, `implementation_window_start`, `implementation_window_end`, `rollback_plan`, `custom_fields`, `vault_id`, `cma_fields` |
+| `create_issue` | Create epic/task/subtask | `project`, `issue_type`, `summary`, `description`, `priority`, `assignee`, `labels`, `components`, `fields`, `parent` (`parent_key` / `epic_link` = aliases), `work_type`, `risk_level`, `approvers`, `affected_systems`, `implementation_window_start`, `implementation_window_end`, `rollback_plan`, `custom_fields`, `vault_id`, `cma_fields`, `original_estimate` |
 | `update_issue` | Update issue fields | `issue_key`, `summary`, `description`, `priority`, `assignee`, `labels`, `components`, `fields`, `parent`, `work_type`, `risk_level`, `approvers`, `affected_systems`, `implementation_window_start`, `implementation_window_end`, `rollback_plan`, `custom_fields`, `vault_id`, `cma_fields` |
 | `add_comment` | Add comment to issue | `issue_key`, `body` |
 
@@ -48,6 +48,10 @@ resolve values before calling Jira:
 - **Refusals (nothing sent):** `invalid_value: <field> '<given>' for <project>/<type>; allowed: [...]`,
   `unknown_field: ...`, `reserved_field: ...`, `missing_parent` / `invalid_parent`.
 - **Jira 400s** on create/update come back with the allowed values for each failing field appended.
+- **Time tracking:** `original_estimate="3h"` on create, or `fields={"timetracking": "3h" | {"originalEstimate":
+  ..., "remainingEstimate": ...}}` on create / update. Durations use w/d/h/m units (bare numbers refused).
+  On update, `""` / `null` clears (sent as the `update` / `edit` operation; the `fields` form is a silent no-op)
+  and the result carries `timetracking` as read back; `not_applied` if it does not read back as asked.
 - **`JIRA_DEFAULTS`** env (per registration): `{"fields": {...}, "projects": {"KEY": {...}}}`. A default
   applies only when the field is on that screen and the caller didn't set it; the result lists
   `defaults_applied`.

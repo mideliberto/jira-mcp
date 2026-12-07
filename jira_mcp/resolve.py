@@ -20,6 +20,7 @@ Lives in its own module per the repo pattern (new capability = new file).
 
 import json
 import os
+import re
 import time
 from typing import Any, Callable, Optional
 
@@ -179,10 +180,42 @@ def resolve_priority(fields: list[dict[str, Any]], given: str, where: str) -> st
 
 # --- encoding ---------------------------------------------------------------
 
+_DURATION_RE = re.compile(r"^\s*(\d+(\.\d+)?\s*[wdhm]\s*)+$", re.IGNORECASE)
+TT_KEYS = ("originalEstimate", "remainingEstimate")
+
+
+def encode_timetracking(value: Any, where: str) -> dict[str, Optional[str]]:
+    """Time tracking value -> {originalEstimate / remainingEstimate: Jira duration, or None = clear}.
+    "3h" = {"originalEstimate": "3h"}; None or "" (whole value or per key) = clear."""
+    if value is None or value == "":
+        return {"originalEstimate": None}
+    if isinstance(value, str):
+        value = {"originalEstimate": value}
+    if not isinstance(value, dict) or not value:
+        raise ValueError(f"invalid_value: Time tracking {value!r} for {where}; give \"3h\" or "
+                         f"{{\"originalEstimate\": \"3h\", \"remainingEstimate\": \"2h\"}} (\"\" or null clears)")
+    bad = [k for k in value if k not in TT_KEYS]
+    if bad:
+        raise ValueError(f"invalid_value: Time tracking keys {bad} for {where}; allowed: {list(TT_KEYS)}")
+    out: dict[str, Optional[str]] = {}
+    for k, v in value.items():
+        if v is None or (isinstance(v, str) and not v.strip()):
+            out[k] = None
+        elif isinstance(v, str) and _DURATION_RE.match(v):
+            out[k] = " ".join(v.split())
+        else:
+            raise ValueError(f"invalid_value: Time tracking {k} {v!r} for {where}; a Jira duration with units "
+                             f"w/d/h/m, e.g. \"3h\", \"1d 4h\", \"30m\" (a bare number is refused: its unit is a "
+                             f"site setting)")
+    return out
+
+
 def _encode(client: JiraClient, f: dict[str, Any], value: Any, where: str) -> Any:
+    schema = f["schema"]
+    if schema.get("type") == "timetracking":
+        return encode_timetracking(value, where)
     if value is None:
         return None
-    schema = f["schema"]
     if f["allowed"]:
         if schema.get("type") == "array":
             vals = [value] if isinstance(value, (str, dict)) else list(value)

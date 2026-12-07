@@ -60,6 +60,12 @@ class JiraFieldError(ValueError):
         self.errors = errors or {}
 
 
+_SEARCH_BASE = {"key", "summary", "status", "assignee", "created", "updated"}
+# Time tracking as Jira returns it: timetracking = {originalEstimate, remainingEstimate, timeSpent} as text
+# plus *Seconds; {} = nothing set. Aggregates (seconds, this issue + sub-tasks) are null when nothing is set.
+TIME_FIELDS = ("timetracking", "aggregatetimeoriginalestimate", "aggregatetimespent")
+
+
 class JiraClient:
     """HTTP client for Jira Cloud REST API."""
 
@@ -178,6 +184,9 @@ class JiraClient:
 
         # Transform to cleaner format
         issues = []
+        # Requested fields beyond the summary set come back raw under their id (e.g. timetracking,
+        # aggregatetimeoriginalestimate); before this they were requested from Jira and dropped here.
+        extra = [f for f in fields if f not in _SEARCH_BASE and not f.startswith(("*", "-"))]
         for issue in data.get("issues", []):
             fields_data = issue.get("fields", {})
             transformed = {
@@ -191,6 +200,8 @@ class JiraClient:
             assignee = fields_data.get("assignee")
             if assignee:
                 transformed["assignee"] = assignee.get("displayName")
+            for f in extra:
+                transformed[f] = fields_data.get(f)
 
             issues.append(transformed)
 
@@ -268,6 +279,10 @@ class JiraClient:
         resolution = fields.get("resolution")
         if resolution:
             result["resolution"] = resolution.get("name")
+
+        # Time tracking, raw (None = Jira did not return the field, e.g. time tracking off)
+        for k in TIME_FIELDS:
+            result[k] = fields.get(k)
 
         # Map custom fields to friendly names
         project_key = fields.get("project", {}).get("key", "")
@@ -534,6 +549,7 @@ class JiraClient:
         issue_key: str,
         fields: dict[str, Any],
         custom_fields: Optional[dict[str, Any]] = None,
+        update: Optional[dict[str, Any]] = None,
     ) -> dict[str, Any]:
         """
         Update issue fields.
@@ -555,9 +571,11 @@ class JiraClient:
                 - implementation_window_end: str (ISO datetime)
                 - rollback_plan: str (plain text)
             custom_fields: Raw custom field values (escape hatch for unmapped fields)
+            update: REST `update` operations, e.g. {"timetracking": [{"edit": {"originalEstimate": ""}}]}
 
         Returns:
-            {'key': 'ITPROJ-123', 'updated': '2026-02-04T...'}
+            {'key': 'ITPROJ-123', 'updated': '2026-02-04T...'}; plus 'timetracking' (read back after
+            the write) when the request touched time tracking
         """
         # Extract project key from issue key (e.g., "ITPROJ-123" -> "ITPROJ")
         project = issue_key.rsplit("-", 1)[0]
@@ -609,7 +627,9 @@ class JiraClient:
         if custom_fields:
             update_fields.update(custom_fields)
 
-        payload = {"fields": update_fields}
+        payload: dict[str, Any] = {"fields": update_fields}
+        if update:
+            payload["update"] = update
 
         response = self._request("PUT", f"/rest/api/3/issue/{issue_key}", json_data=payload)
 
@@ -625,10 +645,13 @@ class JiraClient:
         # PUT returns 204 No Content on success - get updated timestamp
         issue = self.get_issue(issue_key)
 
-        return {
+        out = {
             "key": issue_key,
             "updated": issue.get("updated"),
         }
+        if "timetracking" in update_fields or "timetracking" in (update or {}):
+            out["timetracking"] = issue.get("timetracking")
+        return out
 
     def add_comment(
         self,

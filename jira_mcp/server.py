@@ -84,6 +84,7 @@ Critical Behaviors
 create_issue / update_issue check issue_type, priority and option values against the project's screen before calling Jira; a refusal (invalid_value / unknown_field / invalid_parent / missing_parent) lists what is allowed — retry with one of those, don't guess.
 Priority: omit it for the project's default. Aliases work: high <-> P2, medium <-> P3, low <-> P4, highest <-> P1, urgent/critical -> the top priority.
 Hierarchy: parent="KEY-1" (epic for a task, task for a sub-task); parent_key and epic_link are accepted as the same thing.
+Estimates: get_issue returns timetracking (text + seconds; 8h reads "1d") and aggregatetimeoriginalestimate / aggregatetimespent; search_issues(fields=["timetracking"]) too. create_issue(original_estimate="3h"). update_issue(fields={"timetracking": "3h"}) sets, fields={"timetracking": {"originalEstimate": ""}} clears (remaining clears with it); the result carries timetracking read back, not_applied if it did not take.
 This registration may set JIRA_DEFAULTS (e.g. Client); create_issue reports them as defaults_applied. Pass the field to override.
 Use add_internal_note (not add_comment) for agent-only notes on JSM issues (ITHELP). add_comment posts are visible to the customer portal.
 ITHELP requires work_type at creation time.
@@ -154,13 +155,17 @@ def search_issues(
             - "text ~ 'email migration'"
             - "created >= -7d"
         max_results: Maximum results to return (default 50, max 100)
-        fields: Fields to return (default: key, summary, status, assignee, created, updated)
+        fields: Fields to return (default: key, summary, status, assignee, created, updated). Any other
+            field id named here (e.g. "timetracking", "aggregatetimeoriginalestimate", "labels") comes
+            back raw under its id. A list replaces the default: add "summary" etc. to keep them.
         next_page_token: next_page_token from the previous call, to get the next page
 
     Returns:
         Dictionary with:
         - total: Number of issues on this page
         - issues: List of issue summaries with key, summary, status, assignee, created, updated
+          (None when not requested), plus each extra requested field raw. JQL lags a few seconds
+          behind writes: a just-created or just-edited issue may be missing or stale
         - next_page_token: pass back for the next page; None on the last page
     """
     client = _get_client()
@@ -226,6 +231,9 @@ def get_issue(issue_key: str) -> dict[str, Any]:
         - labels: List of labels
         - components: List of components
         - resolution: Resolution status (if resolved)
+        - timetracking: Jira's time tracking: originalEstimate / remainingEstimate / timeSpent as text
+          ("1d" = 8h on a default site) and *Seconds; {} = nothing set
+        - aggregatetimeoriginalestimate / aggregatetimespent: seconds, this issue + sub-tasks; None if unset
         - cma_fields: CMA site only, CMA custom fields by friendly key (vault_id, waiting_on, ...)
     """
     client = _get_client()
@@ -263,6 +271,7 @@ def create_issue(
     cma_fields: Optional[dict[str, Any]] = None,
     fields: Optional[dict[str, Any]] = None,
     parent: Optional[str] = None,
+    original_estimate: Optional[str] = None,
 ) -> dict[str, Any]:
     """
     Create a new Jira issue.
@@ -305,8 +314,12 @@ def create_issue(
         cma_fields: CMA only. {friendly key or exact field name: plain value}, e.g.
             {"waiting_on": "Vendor", "systems": ["ERP"], "vault_created": "2026-10-01"}.
             Selects/multi-selects/ADF/dates are wrapped by field type.
-        fields: {field name or id: plain value} for any field on the create screen, e.g. {"Client": "MCF"}
+        fields: {field name or id: plain value} for any field on the create screen, e.g. {"Client": "MCF"}.
+            Time tracking: {"timetracking": "3h"} or {"timetracking": {"originalEstimate": "3h",
+            "remainingEstimate": "2h"}}
         parent: Parent issue key (epic for a task, task for a sub-task)
+        original_estimate: Original estimate as a Jira duration ("3h", "1d 4h", "30m"; w/d/h/m units,
+            bare numbers refused). Refused if Time tracking is not on the create screen.
 
     Returns:
         Dictionary with:
@@ -330,6 +343,18 @@ def create_issue(
     parent = resolve.pick_parent(parent, parent_key, epic_link)
     resolve.check_parent(client, types, itype["level"], itype["name"], parent, where)
     named =resolve.encode_fields(client, screen, fields or {}, where)
+    if original_estimate is not None:
+        if resolve.find_field(screen, "timetracking", where) is None:
+            raise ValueError(f"unknown_field: Time tracking is not on the {where} screen (leave original_estimate unset)")
+        if "originalEstimate" in (named.get("timetracking") or {}):
+            raise ValueError("original_estimate and fields Time tracking originalEstimate both given; pass one")
+        named["timetracking"] = {**(named.get("timetracking") or {}),
+                                 **resolve.encode_timetracking({"originalEstimate": original_estimate}, where)}
+    if "timetracking" in named:
+        empty = [k for k, v in named["timetracking"].items() if v is None]
+        if empty:
+            raise ValueError(f"invalid_value: Time tracking {empty} empty on create for {where}; omit it, "
+                             f"there is nothing to clear")
     given = {**named, **(custom_fields or {})}
     defaults, applied = resolve.apply_defaults(client, screen, project, given, where)
     custom_fields = {**defaults, **given} or None
@@ -410,13 +435,19 @@ def update_issue(
         custom_fields: Raw custom field values (escape hatch for unmapped fields)
         vault_id: CMA only. Set the Vault ID
         cma_fields: CMA only. {friendly key or exact field name: plain value}; None clears a field
-        fields: {field name or id: plain value} for any field on the edit screen; None clears a field
+        fields: {field name or id: plain value} for any field on the edit screen; None clears a field.
+            Time tracking: {"timetracking": "3h"} sets the Original estimate;
+            {"timetracking": {"originalEstimate": "3h", "remainingEstimate": "2h"}} sets either;
+            {"timetracking": {"originalEstimate": ""}} (or null, or {"timetracking": ""}) clears it
+            (Jira clears the Remaining estimate with it)
         parent: New parent issue key (checked: one hierarchy level up)
 
     Returns:
         Dictionary with:
         - key: Issue key
         - updated: Timestamp of update
+        - timetracking: read back after the write, when time tracking was written. A value that does
+          not read back as asked (set or cleared) raises not_applied.
     """
     legacy = dict(work_type=work_type, risk_level=risk_level, approvers=approvers, affected_systems=affected_systems,
                   implementation_window_start=implementation_window_start,
@@ -460,12 +491,19 @@ def update_issue(
 
     client = _get_client()
     screen = None
+    ops: Optional[dict[str, Any]] = None
     if priority is not None or fields or parent:
         screen = resolve.edit_fields(client, issue_key)
         where = f"{issue_key} edit"
         if priority is not None:
             std["priority"] = resolve.resolve_priority(screen, priority, where)
         named = resolve.encode_fields(client, screen, fields or {}, where)
+        tt = named.get("timetracking")
+        if tt and any(v is None for v in tt.values()):
+            # Clearing: fields.timetracking {"originalEstimate": ""} (or null) is a 204 no-op on Jira Cloud;
+            # the update "edit" operation with "" removes it (API-QUIRKS: Time tracking).
+            del named["timetracking"]
+            ops = {"timetracking": [{"edit": {k: ("" if v is None else v) for k, v in tt.items()}}]}
         if parent:
             info = resolve.issue_info(client, issue_key)
             types = resolve.issue_types(client, info["project"])
@@ -475,8 +513,9 @@ def update_issue(
 
     if "description" in std and is_cma(client):  # CMA rich text: markdown -> ADF
         custom_fields = {"description": md_to_adf(std.pop("description")), **(custom_fields or {})}
+    want = (ops or {}).get("timetracking", [{}])[0].get("edit") or (custom_fields or {}).get("timetracking")
     try:
-        return client.update_issue(issue_key=issue_key, fields=std, custom_fields=custom_fields)
+        out = client.update_issue(issue_key=issue_key, fields=std, custom_fields=custom_fields, update=ops)
     except JiraFieldError as e:
         resolve.invalidate(client)
         if screen is None:
@@ -485,6 +524,13 @@ def update_issue(
             except Exception:
                 screen = None
         raise ValueError(resolve.explain(e, screen)) from e
+    if isinstance(want, dict):   # Jira answers 204 to time tracking writes it ignores: check the read-back
+        got = out.get("timetracking") or {}
+        wrong = [k for k, v in want.items() if bool(v) != bool(got.get(k))]
+        if wrong:
+            raise ValueError(f"not_applied: {issue_key} time tracking {wrong} reads back {got} after the write "
+                             f"(asked {want}); Jira returned success")
+    return out
 
 
 @mcp.tool()

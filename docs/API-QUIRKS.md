@@ -52,6 +52,30 @@ Use `emailAddress` for email, `id` for account ID:
 {"assignee": {"id": "5f4dcc3b5aa765d61d8327deb882cf99"}}
 ```
 
+### Time tracking (Original / Remaining estimate)
+Probed live on MDRN ENG, 2026-12-07 (one test issue, deleted). Field id `timetracking`, schema type
+`timetracking`, operations `set` / `edit`, on the ENG create and edit screens.
+
+| Request (PUT /issue/{key}) | Result |
+|---|---|
+| `{"fields": {"timetracking": {"originalEstimate": "3h"}}}` | sets it (remaining follows when unset) |
+| `{"fields": {"timetracking": {"originalEstimate": ""}}}` | **204, nothing changes** |
+| `{"fields": {"timetracking": {"originalEstimate": null}}}` | **204, nothing changes** |
+| `{"fields": {"timetracking": {}}}` | **204, nothing changes** |
+| `{"fields": {"timetracking": null}}` | 400 `Time tracking is required.` |
+| `{"update": {"timetracking": [{"edit": {"originalEstimate": ""}}]}}` | clears original **and** remaining |
+| `{"update": {"timetracking": [{"edit": {"originalEstimate": null}}]}}` | **204, nothing changes** |
+| `{"update": {"timetracking": [{"set": {}}]}}` | **204, nothing changes** |
+| `{"fields": {"timetracking": {"originalEstimate": "", "remainingEstimate": ""}}}` | clears both |
+
+jira-mcp clears with the `update` / `edit` form and reads the issue back after every time tracking
+write (`not_applied` if the value does not read back as asked).
+
+Reads: GET /issue returns `timetracking` = `{originalEstimate, remainingEstimate, timeSpent}` as text
+plus `*Seconds` (`{}` when nothing is set) and `timeoriginalestimate`, `aggregatetimeoriginalestimate`,
+`aggregatetimespent` in seconds (null when unset). Text uses the site's day length: 8h reads `1d`.
+JQL (`/search/jql`) lags a few seconds behind a create or edit: a just-created issue was not found.
+
 ## Custom Fields
 
 ### Epic Link
@@ -167,4 +191,4 @@ POST requires transition ID, not name:
 
 ---
 
-*Last updated: 2026-02-04*
+*Last updated: 2026-12-07*

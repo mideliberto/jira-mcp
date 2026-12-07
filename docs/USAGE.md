@@ -13,7 +13,17 @@ Search for Jira issues using JQL (Jira Query Language).
 |-----------|------|----------|---------|-------------|
 | jql | string | Yes | - | JQL query string |
 | max_results | int | No | 50 | Maximum results (max 100) |
-| fields | list[str] | No | key, summary, status, assignee, created, updated | Fields to return |
+| fields | list[str] | No | key, summary, status, assignee, created, updated | Fields to return. Any other field id (e.g. `timetracking`, `aggregatetimeoriginalestimate`, `labels`) comes back raw under its id. A list replaces the default set. |
+| next_page_token | string | No | - | From the previous result; None = last page |
+
+JQL lags a few seconds behind writes: a just-created or just-edited issue may be missing or stale.
+
+```python
+search_issues("key = ENG-314", fields=["summary", "timetracking"])
+# issues: [{"key": "ENG-314", "summary": "...", "status": None, "created": None, "updated": None,
+#           "timetracking": {"originalEstimate": "1d", "remainingEstimate": "0m", "timeSpent": "15m",
+#                            "originalEstimateSeconds": 28800, "remainingEstimateSeconds": 0, "timeSpentSeconds": 900}}]
+```
 
 **Example JQL queries:**
 ```
@@ -67,9 +77,16 @@ Get full details for a specific issue.
   "updated": "2026-02-04T15:00:00.000-0600",
   "labels": ["q1-2026", "migration"],
   "components": ["Infrastructure"],
-  "resolution": null
+  "resolution": null,
+  "timetracking": {"originalEstimate": "1d", "remainingEstimate": "0m", "timeSpent": "15m",
+                   "originalEstimateSeconds": 28800, "remainingEstimateSeconds": 0, "timeSpentSeconds": 900},
+  "aggregatetimeoriginalestimate": 28800,
+  "aggregatetimespent": 900
 }
 ```
+
+`timetracking` is Jira's object as returned (`{}` = nothing set; text uses the site's day length, so 8h reads
+`1d`; seconds are exact). The aggregates are seconds for the issue plus its sub-tasks, `null` when unset.
 
 ---
 
@@ -91,6 +108,7 @@ Create a new issue with optional hierarchy (Epic → Task → Subtask).
 | fields | dict | No | Any screen field by name, e.g. `{"Client": "MCF", "Due date": "2026-12-15"}` |
 | parent | string | No | Parent key: epic for a Task, Task for a Sub-task (checked by hierarchy level) |
 | parent_key / epic_link | string | No | Aliases for `parent` |
+| original_estimate | string | No | Jira duration: `"3h"`, `"1d 4h"`, `"30m"` (units w/d/h/m; a bare number is refused). Refused if Time tracking is not on the create screen. Same as `fields={"timetracking": "3h"}`; `fields={"timetracking": {"originalEstimate": "3h", "remainingEstimate": "2h"}}` sets both. |
 
 Not sure what a project accepts? `describe_create(project, issue_type)` lists required fields, allowed values,
 priorities and parent rules. See [jira-mcp.md](jira-mcp.md#value-resolution).
@@ -166,6 +184,17 @@ Update fields on an existing issue.
   "updated": "2026-02-04T16:00:00.000-0600"
 }
 ```
+
+**Estimates (Time tracking):**
+```python
+update_issue("ENG-9", fields={"timetracking": "3h"})                                   # set Original estimate
+update_issue("ENG-9", fields={"timetracking": {"originalEstimate": "3h", "remainingEstimate": "2h"}})
+update_issue("ENG-9", fields={"timetracking": {"originalEstimate": ""}})              # clear (null / "" work too)
+# -> {"key": "ENG-9", "updated": "...", "timetracking": {}}   (read back after the write)
+```
+A clear is sent as Jira's `update` / `edit` operation (the `fields` form is a silent no-op, see API-QUIRKS);
+Jira clears the Remaining estimate with it. The result carries `timetracking` as read back; a value that
+does not read back as asked raises `not_applied: ...` (also for a raw `custom_fields={"timetracking": ...}`).
 
 ---
 
