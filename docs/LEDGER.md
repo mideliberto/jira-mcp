@@ -135,3 +135,11 @@ Line 1 of an entry: found / fixed-or-status | area | kind | severity | found by.
 - missed: tests listed the refused names, not the property behind them (hierarchy level); the issue fetch already returned `issuetype.hierarchyLevel`.
 - fix: 11c83fc: refuse `hierarchyLevel >= 1` whatever the name; name fallback (Epic, Engagement, Initiative) when the level is missing. Red on c67d0be: 7 (test_refuses_ask_and_epic x6 new cases, test_csv_refuses_level_2_row); suite 290 passed. Sibling grep `"Epic"` / `Ask/Epic` / `or an Epic`: server.py x2, USAGE.md, README.md, worklogs.py docstrings x2, all reworded; no other name-based level check in jira_mcp/.
 - no rule | refs: handoff 2026-12-09_0811
+
+### LG-0751 jira-mdrn search_issues "dropped custom fields" in the MDRN session: a stale server, not the current code
+- 2026-12-09 / 2026-12-09 | search_issues (live server staleness) | near-miss | low | by: vault report (handoff 2026-12-09_1313 item 8)
+- what: `fields=["summary","customfield_10060","parent"]` returned summary only, several times on Wed Dec 9. The repo has returned extra fields since c2e227d (2026-12-07); live check on the current code returned `parent` and `customfield_10060`. MDRN's jira-mdrn process dates from 2026-12-02 (session started before the fix), the same staleness as the microsoft-mcp draft report of 2026-12-07.
+- cause: MCP servers load code once at session start; editable installs do not reach running sessions; the fix's reply did not tell the vaults to reconnect.
+- missed: Dev closes a fix when the repo is green; nothing checks that the consuming sessions reloaded (second instance after microsoft-mcp 1c31292).
+- fix: none needed for the report. Item 8's remaining ask (field names) built: `_field_id` resolves names via /field once per client, refuses unknown and ambiguous names, results keyed by the name given; tests/test_search_names.py (5 red on 11c83fc). Every jira-mcp reply now says "reconnect jira-mdrn".
+- no rule (candidate: a fix reply names the sessions to reconnect) | refs: handoff 2026-12-09_1313

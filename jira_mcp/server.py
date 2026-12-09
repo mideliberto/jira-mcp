@@ -156,8 +156,9 @@ def search_issues(
             - "created >= -7d"
         max_results: Maximum results to return (default 50, max 100)
         fields: Fields to return (default: key, summary, status, assignee, created, updated). Any other
-            field id named here (e.g. "timetracking", "aggregatetimeoriginalestimate", "labels") comes
-            back raw under its id. A list replaces the default: add "summary" etc. to keep them.
+            field named here comes back raw: an id ("timetracking", "parent", "customfield_10060") under
+            its id, a field name ("Billing", "Client", any case) under the name you gave. An unknown or
+            ambiguous name is refused. A list replaces the default: add "summary" etc. to keep them.
         next_page_token: next_page_token from the previous call, to get the next page
 
     Returns:

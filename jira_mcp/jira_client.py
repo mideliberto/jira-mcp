@@ -5,6 +5,7 @@ HTTP client for Jira Cloud REST API using Basic Auth.
 """
 
 import base64
+import re
 from typing import Any, Optional
 from urllib.parse import urlsplit
 
@@ -125,6 +126,24 @@ class JiraClient:
 
         return with_detail(response)
 
+    def _field_id(self, f: str) -> str:
+        """A field id passes through; a field name ("Billing", any case) resolves to its id via /field (once per client)."""
+        if f.startswith(("*", "-")) or re.fullmatch(r"customfield_\d+|[a-z][a-zA-Z0-9]*", f):
+            return f
+        if getattr(self, "_field_names", None) is None:
+            r = self._request("GET", "/rest/api/3/field")
+            r.raise_for_status()
+            names: dict[str, list[str]] = {}
+            for d in r.json():
+                names.setdefault(str(d.get("name", "")).casefold(), []).append(d["id"])
+            self._field_names = names
+        ids = self._field_names.get(f.casefold(), [])
+        if not ids:
+            raise ValueError(f"unknown field '{f}': pass a field id or its exact name (list_fields)")
+        if len(ids) > 1:
+            raise ValueError(f"field name '{f}' is ambiguous: {', '.join(sorted(ids))}; pass the id")
+        return ids[0]
+
     def search_issues(
         self,
         jql: str,
@@ -159,6 +178,9 @@ class JiraClient:
         """
         if fields is None:
             fields = ["key", "summary", "status", "assignee", "created", "updated"]
+        asked = list(fields)
+        fields = [self._field_id(f) for f in asked]  # names ("Billing") -> ids; ids pass through
+        out_key = dict(zip(fields, asked))
 
         # Cap max_results at 100
         if max_results > 100:
@@ -201,7 +223,7 @@ class JiraClient:
             if assignee:
                 transformed["assignee"] = assignee.get("displayName")
             for f in extra:
-                transformed[f] = fields_data.get(f)
+                transformed[out_key.get(f, f)] = fields_data.get(f)
 
             issues.append(transformed)
 
