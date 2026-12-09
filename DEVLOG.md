@@ -19,7 +19,8 @@
 - `admin.py`: set_field_description. `automation.py`: list_automation_rules (Automation public API through /gateway/api/automation/..., API-token auth works on MDRN).
 - 48 tools.
 **Live (2026-12-09, previews and reads only):** bulk_update preview on parent = ENG-105 (9 rows) and a re-parent; the 200 cap refused all ENG Tasks; move_issues ENG-110 -> Story refused (5 Task children), ENG-119 preview OK; get_tree ENG-105 (15 rows, Billing / Client resolved from the Epic); worklog_report MCF 2026-12-01..08: 12 worklogs, 4.75 h (SOW 4.25, IR 0.5); 10 automation rules listed with scope and trigger.
-**Named limits:** the move_issues and bulk_update apply paths have not run live (no writes without Mike); automation import (POST rule) not tried; search_issues takes a one-word lowercase name as an id (capitalise it, e.g. "Client").
+**Automation import test (Mike: "do the test", 2026-12-09):** exported D-A5 (GET rule/{uuid}), created a DISABLED renamed copy with POST rule/ ({"rule": ..., "connections": []}) -> 201 ruleUuid; read back: same name, state, trigger and component types; DELETE rule/{uuid} -> 200, then 404; rule count back to 10. The create refuses a body that still carries `uuid` ("Can't create a rule with a UUID that already exists"): strip rule.uuid / created / updated and every trigger / component / condition `id`, `parentId`, `conditionParentId`. So rules can be loaded from JSON specs; no tool built yet (a write tool needs Mike's go on its shape).
+**Named limits:** the move_issues and bulk_update apply paths have not run live (no writes without Mike); search_issues takes a one-word lowercase name as an id (capitalise it, e.g. "Client").
 **Tests:** 365 passed.
 
 ### Worklogs refused above level 0 (handoff 2026-12-09_0811_pc_dev_jira-mcp-refuse-worklogs-above-level-0)
