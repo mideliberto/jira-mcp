@@ -4,7 +4,7 @@ Jira MCP Server
 
 MCP server for Jira Cloud integration, enabling Claude to manage work items.
 
-Exposes 41 tools:
+Exposes 48 tools:
 - describe_create: what a project / issue type accepts (fields, allowed values, priorities, parent types)
 - search_issues: Search with JQL
 - get_issue: Get full issue details
@@ -27,7 +27,9 @@ Exposes 41 tools:
 - find_by_vault_id: CMA only, issue(s) by Vault ID (exact match)
 - add_worklog / get_worklogs / log_worklogs_csv: time logging (preview by default; refused on an Ask or any level 1+ issue (Epic, Engagement, Initiative); Billing chain)
 - list_field_options / add_field_option / set_field_option / order_field_options / update_filter / delete_filter /
-  list_screens / add_field_to_screen: site admin (admin.py; writes preview by default, confirm=True applies)
+  list_screens / add_field_to_screen / set_field_description: site admin (admin.py; writes preview by default, confirm=True applies)
+- bulk_update / move_issues: many issues, one preview, one apply (bulk_update.py, move_issues.py)
+- worklog_report / get_tree / get_edit_fields: read-only views (reports.py); list_automation_rules (automation.py)
 Library (no tools) for scripts: bulk.py, search_paging.py, vault_ids.vault_id_index, cma_fields.FieldResolver, retry.py,
 adf.py (md_to_adf / adf_to_text / validate_adf; CMA rich text)
 """
@@ -43,6 +45,7 @@ from jira_mcp import resolve
 from jira_mcp import internal_notes, comments, delete_comment as _delete_comment_mod
 from jira_mcp import links, metadata, boards
 from jira_mcp import statuses, jql, vault_ids, worklogs, admin
+from jira_mcp import bulk_update, move_issues, reports, automation
 from jira_mcp.cma_fields import get_resolver, is_cma
 from jira_mcp.adf import adf_to_text, md_to_adf
 from jira_mcp import retry
@@ -78,7 +81,12 @@ search_issues paging: pass next_page_token from the previous result; None means 
 Site admin (Jira administrator; every write previews by default, confirm=True applies; show Mike the preview first):
 list_field_options(field): contexts and options (id, value, disabled, order). add_field_option(field, value, position=None|"last"|"<option to follow>"|"alpha", pin_last=[...]): refuses duplicates (case-insensitive); "alpha" puts it in its A-Z place before the pin_last values. set_field_option(field, value, disabled=, new_value=): disable/enable/rename; no option delete. order_field_options(field, order=[...] or sort="alpha", pin_last=[...]): Billing takes only an explicit order. A field with several contexts needs context=.
 update_filter(filter_id, jql=, name=, description=): JQL validated first; old vs new shown. delete_filter(filter_id, confirm_delete=True): refused while a board uses it.
-list_screens(project_key=, name_contains=): screens with the work types / operations using them, tabs and fields. add_field_to_screen(screen, field, tab=): refused if already there.
+list_screens(project_key=, name_contains=): screens with the work types / operations using them, tabs and fields. add_field_to_screen(screen, field, tab=): refused if already there. set_field_description(field, text).
+bulk_update(keys= or jql=, fields={name: value}, parent=): one preview table (key, field, old, new); every issue checked first, nothing written if any is refused; confirm=True writes without notifying. Max 200.
+move_issues(keys, new_issue_type, target_parent=): change work type in the same project (Epic -> Story). Preview lists children that could not stay and whether the parent still fits; refused until they are re-parented. confirm=True runs one bulk move and reads the types back.
+worklog_report(since, until, jql= and/or client=): every worklog in the range with Billing, role, Client resolved up the chain and the Epic / Engagement / Initiative ancestors, to a CSV under C:\\data\\exports. Hours only.
+get_tree(key, depth=3): the issue and descendants, one row each, with own / resolved Billing, Client, Budget, Rolled-up hours, logged hours (own and subtree). get_edit_fields(issue_key): the edit screen's fields.
+list_automation_rules(project_key=, name_contains=): rules with state, scope, trigger (read-only; no last-run time in the API).
 
 When to Use
 Use get_transitions BEFORE transition_issue — transition IDs are workflow-specific.
@@ -142,6 +150,10 @@ jql.register(mcp, _get_client)
 vault_ids.register(mcp, _get_client)
 worklogs.register(mcp, _get_client)
 admin.register(mcp, _get_client)
+bulk_update.register(mcp, _get_client)
+move_issues.register(mcp, _get_client)
+reports.register(mcp, _get_client)
+automation.register(mcp, _get_client)
 resolve.register(mcp, _get_client)
 
 

@@ -9,8 +9,18 @@
 - `JiraClient._all_fields` (cached field list, refetch on an unknown name) and `_field_id`; `search_issues(fields=)` takes names ("Billing") and returns them under the name given.
 - Item 8 "search drops custom fields" was a stale MDRN server (since 2026-12-02); the repo returned them since c2e227d. Ledger LG-0751.
 **Live (read-only / preview, 2026-12-09):** admin rights yes; Client order preview A-Z with the 3 pins; PPP and Oberweis already on Client; Program (cf 10104) has no "MCF Network Modernization" option; filter 10029 not found for this token; Billing alpha refused; Billing already on the ENG Epic screen.
-**Commits:** 7dfb819 (search names); admin tools: see git log (recorded after commit).
+**Commits:** 7dfb819 (search names), 77c18de (admin tools).
 **Tests:** 330 passed.
+
+### Many issues, views, automation (same handoff, items 9-15)
+- `bulk_update.py`: bulk_update (keys or JQL, fields / parent, one preview table, all-or-nothing check, no notify, max 200).
+- `move_issues.py`: move_issues via POST /rest/api/3/bulk/issues/move + /bulk/queue polling; refuses while children could not stay or the parent no longer fits.
+- `reports.py`: worklog_report (CSV under C:\data\exports), get_tree, get_edit_fields.
+- `admin.py`: set_field_description. `automation.py`: list_automation_rules (Automation public API through /gateway/api/automation/..., API-token auth works on MDRN).
+- 48 tools.
+**Live (2026-12-09, previews and reads only):** bulk_update preview on parent = ENG-105 (9 rows) and a re-parent; the 200 cap refused all ENG Tasks; move_issues ENG-110 -> Story refused (5 Task children), ENG-119 preview OK; get_tree ENG-105 (15 rows, Billing / Client resolved from the Epic); worklog_report MCF 2026-12-01..08: 12 worklogs, 4.75 h (SOW 4.25, IR 0.5); 10 automation rules listed with scope and trigger.
+**Named limits:** the move_issues and bulk_update apply paths have not run live (no writes without Mike); automation import (POST rule) not tried; search_issues takes a one-word lowercase name as an id (capitalise it, e.g. "Client").
+**Tests:** 365 passed.
 
 ### Worklogs refused above level 0 (handoff 2026-12-09_0811_pc_dev_jira-mcp-refuse-worklogs-above-level-0)
 **Origin:** MDRN Jira on Premium (Tue Dec 8 2026) with Engagement / Initiative at level 2; time is never logged above level 0.

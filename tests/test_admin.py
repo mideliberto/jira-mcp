@@ -264,7 +264,8 @@ def test_list_screens_for_project_walks_schemes(pwp):
     assert "tabs" not in by[10068]
 
 
-def test_register_eight_tools(stub_mcp):
+def test_register_nine_tools(stub_mcp):
     admin.register(stub_mcp, lambda: None)
     assert set(stub_mcp.tools) == {"list_field_options", "add_field_option", "set_field_option", "order_field_options",
-                                   "update_filter", "delete_filter", "list_screens", "add_field_to_screen"}
+                                   "update_filter", "delete_filter", "list_screens", "add_field_to_screen",
+                                   "set_field_description"}

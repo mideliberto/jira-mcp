@@ -23,7 +23,11 @@ MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work ite
 - **Site admin** (Jira administrator) - select options (`list_field_options`, `add_field_option`,
   `set_field_option` disable/rename, no delete, `order_field_options` A-Z with pinned tail or explicit order),
   saved filters (`update_filter`, `delete_filter`), screens (`list_screens`, `add_field_to_screen`). Every write
-  previews; `confirm=True` applies. See [docs/USAGE.md](docs/USAGE.md#site-admin).
+  previews; `confirm=True` applies. `set_field_description`. See [docs/USAGE.md](docs/USAGE.md#site-admin).
+- **Many issues** - `bulk_update` (same fields / parent on many issues, one preview table) and `move_issues`
+  (change work type, e.g. Epic → Story, via Jira bulk move; children and parent checked first).
+- **Views** - `worklog_report` (worklogs with resolved Billing / role / Client and Epic / Engagement chain to a CSV;
+  hours only), `get_tree`, `get_edit_fields`, `list_automation_rules` (read-only). See [docs/USAGE.md](docs/USAGE.md#many-issues-and-views).
 - **Resolves values for the caller** (create/update): issue type, priority and select options match in any case
   or by unique prefix; priority aliases (`high` ↔ `P2`, `urgent` → top); `fields={"Client": "MCF"}` by field
   name; `parent=` for epics and sub-tasks, checked against the hierarchy. Bad values are refused before Jira is

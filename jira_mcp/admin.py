@@ -224,6 +224,31 @@ def _order_field_options(client: JiraClient, field: str, order: Optional[list[st
     return dict(out, result="ordered" if after == new else "not_applied", read_back=after)
 
 
+def _field_description(client: JiraClient, fid: str) -> str:
+    r = client._request("GET", "/rest/api/3/field/search", params={"id": fid})
+    _check(r, f"field {fid}")
+    vals = r.json().get("values") or []
+    if not vals:
+        raise ValueError(f"field {fid}: not found")
+    return vals[0].get("description") or ""
+
+
+def _set_field_description(client: JiraClient, field: str, text: str, confirm: bool) -> dict[str, Any]:
+    fid, name = _field(client, field)
+    if text is None:
+        raise ValueError("text is required ('' clears the description)")
+    old = _field_description(client, fid)
+    out = {"field": name, "field_id": fid, "old": old, "new": text}
+    if old == text:
+        return dict(out, result="unchanged")
+    if not confirm:
+        return _preview(**out)
+    r = client._request("PUT", f"/rest/api/3/field/{fid}", json_data={"description": text})
+    _check(r, f"update field {fid}")
+    back = _field_description(client, fid)
+    return dict(out, result="updated" if back == text else "not_applied", read_back=back)
+
+
 # ---------------- filters
 
 def _get_filter(client: JiraClient, filter_id: str) -> dict[str, Any]:
@@ -406,6 +431,14 @@ def register(mcp: Any, get_client) -> None:
         explicit order.
         """
         return _order_field_options(get_client(), field, order, sort, pin_last, context, confirm)
+
+    @mcp.tool()
+    def set_field_description(field: str, text: str, confirm: bool = False) -> dict[str, Any]:
+        """
+        Set a custom field's description (field = name or id; '' clears). Preview (old vs new) by default;
+        confirm=True applies and reads back. Filter descriptions: update_filter(description=).
+        """
+        return _set_field_description(get_client(), field, text, confirm)
 
     @mcp.tool()
     def update_filter(filter_id: str, jql: Optional[str] = None, name: Optional[str] = None,

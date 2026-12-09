@@ -389,6 +389,21 @@ order_field_options("Client", sort="alpha", pin_last=["Unknown", "MDRN (internal
 add_field_option("Client", "Acme", position="alpha", pin_last=["Unknown", "MDRN (internal)", "Cross-client"])
 ```
 
+`set_field_description(field, text)`: custom fields only; preview, then `confirm=True` applies and reads back. Filter descriptions: `update_filter(description=)`.
+
+---
+
+## Many issues and views
+
+| Tool | Does | Notes |
+|---|---|---|
+| `bulk_update(keys=None, jql=None, fields=None, parent=None, confirm=False)` | one table of `key, field, old, new` (unchanged rows marked), then one apply | `fields` by name as `update_issue`; every issue checked against its own edit screen and the hierarchy first, nothing written if any is refused; writes without notifying, stops at the first error; max 200; no time tracking (use `update_issue`) |
+| `move_issues(keys, new_issue_type, target_parent=None, confirm=False)` | changes work type in the same project through Jira's bulk move | preview shows each issue's old / new type and level, parent fit, children that could not stay; refused until those are re-parented (`bulk_update parent=`); a Sub-task type needs `target_parent`; status may map to the new workflow's default; apply polls the task and reads the types back |
+| `worklog_report(since, until, jql=None, client=None, out_csv=None, include_children=True, overwrite=False)` | CSV of every worklog in the range: `worklog_id, date, started, author, hours, issue, issue_type, summary, billing, billing_role, client, epic, epic_summary, level2, level2_type, level2_summary, comment` | Billing / role / Client = the issue's own value, else the nearest ancestor's; scope = `jql` (+ descendants) and/or resolved `client`, else every issue with a worklog in the range; CSV under `C:\data\exports` (env `JIRA_EXPORT_ROOT`); returns totals by client, billing, role, author. Hours only |
+| `get_tree(key, depth=3)` | the issue and its descendants in tree order | own and resolved Billing, Client, Budget, Rolled-up hours, hours logged (own and subtree) |
+| `get_edit_fields(issue_key)` | the edit screen's fields with allowed values | `describe_create` covers create screens |
+| `list_automation_rules(project_key=None, name_contains=None, with_trigger=True)` | rules: state, scope (project keys), trigger type, component count | read-only; Automation public API via the site gateway; no last-run time |
+
 ---
 
 ## Common Workflows
