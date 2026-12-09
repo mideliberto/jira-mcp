@@ -52,7 +52,7 @@ def _children(client: JiraClient, key: str) -> list[dict[str, Any]]:
 
 
 def _move_issues(client: JiraClient, keys: list[str], new_issue_type: str, target_parent: Optional[str],
-                 confirm: bool) -> dict[str, Any]:
+                 confirm: bool, target_project: Optional[str] = None, drop_parent: bool = False) -> dict[str, Any]:
     keys = list(dict.fromkeys(k.strip().upper() for k in keys or [] if k and k.strip()))
     if not keys:
         raise ValueError("no keys given")
@@ -63,8 +63,19 @@ def _move_issues(client: JiraClient, keys: list[str], new_issue_type: str, targe
     if len(projects) != 1:
         raise ValueError(f"issues are in different projects {sorted(projects)}: move one project at a time")
     project = projects.pop()
-    types = resolve.issue_types(client, project)
-    tt = resolve.match_issue_type(types, new_issue_type, project)
+    dest = (target_project or project).strip().upper()
+    if target_parent and drop_parent:
+        raise ValueError("pass target_parent or drop_parent, not both")
+    if dest == project:
+        dest_id = issues[0]["project_id"]
+    else:
+        r = client._request("GET", f"/rest/api/3/project/{dest}")
+        if r.status_code == 404:
+            raise ValueError(f"target_project {dest}: not found")
+        r.raise_for_status()
+        dest_id = r.json()["id"]
+    types = resolve.issue_types(client, dest)
+    tt = resolve.match_issue_type(types, new_issue_type, dest)
     new_level = tt["level"]
     tp = None
     if target_parent:
@@ -78,16 +89,16 @@ def _move_issues(client: JiraClient, keys: list[str], new_issue_type: str, targe
     for i in issues:
         kids = _children(client, i["key"])
         bad = [c for c in kids if c["level"] is not None and new_level is not None and c["level"] != new_level - 1]
-        parent_after = tp["key"] if tp else i["parent"]
+        parent_after = tp["key"] if tp else (None if drop_parent else i["parent"])
         parent_ok = True
-        if not tp and i["parent"] and new_level is not None:
+        if not tp and not drop_parent and i["parent"] and new_level is not None:
             p = _issue(client, i["parent"])
             parent_ok = p["level"] is None or p["level"] == new_level + 1
         row = {"key": i["key"], "summary": i["summary"], "status": i["status"],
-               "old": f"{i['type']} (level {i['level']})", "new": f"{tt['name']} (level {new_level})",
+               "old": f"{i['project']} {i['type']} (level {i['level']})", "new": f"{dest} {tt['name']} (level {new_level})",
                "parent": i["parent"], "parent_after": parent_after, "parent_fits": parent_ok,
                "children": len(kids), "children_that_cannot_stay": [f"{c['key']} {c['type']}" for c in bad]}
-        if i["type"] == tt["name"]:
+        if i["type"] == tt["name"] and dest == project and parent_after == i["parent"]:
             row["result"] = "unchanged"
         rows.append(row)
         if bad:
@@ -95,9 +106,13 @@ def _move_issues(client: JiraClient, keys: list[str], new_issue_type: str, targe
                             f"({', '.join(c['key'] for c in bad[:5])}{'...' if len(bad) > 5 else ''}); "
                             "re-parent them first (bulk_update parent=) or retype them")
         if not parent_ok:
-            problems.append(f"{i['key']}: parent {i['parent']} does not fit a {tt['name']}; pass target_parent=")
+            problems.append(f"{i['key']}: parent {i['parent']} does not fit a {tt['name']}; pass target_parent= "
+                            "(or drop_parent=True)")
     todo = [r["key"] for r in rows if r.get("result") != "unchanged"]
-    out = {"project": project, "new_issue_type": tt["name"], "target_parent": tp["key"] if tp else None, "rows": rows}
+    out = {"project": project, "target_project": dest, "new_issue_type": tt["name"],
+           "target_parent": tp["key"] if tp else None, "drop_parent": drop_parent, "rows": rows}
+    if dest != project:
+        out["note_cross_project"] = "keys change (the old key redirects); fields not on the target screens are dropped"
     if problems:
         return dict(out, result="refused", problems=problems, note="nothing submitted")
     if not todo:
@@ -105,7 +120,7 @@ def _move_issues(client: JiraClient, keys: list[str], new_issue_type: str, targe
     if not confirm:
         return dict(out, result="preview", note="preview only; call again with confirm=True to apply. Status may be "
                                                  "mapped to the new workflow's default.")
-    target = f"{issues[0]['project_id']},{tt['id']}" + (f",{tp['key']}" if tp else "")
+    target = f"{dest_id},{tt['id']}" + (f",{tp['key']}" if tp else "")
     body = {"sendBulkNotification": False, "targetToSourcesMapping": {target: {
         "issueIdsOrKeys": todo, "inferClassificationDefaults": True, "inferFieldDefaults": True,
         "inferStatusDefaults": True, "inferSubtaskTypeDefault": True}}}
@@ -125,11 +140,12 @@ def _move_issues(client: JiraClient, keys: list[str], new_issue_type: str, targe
         if st.get("status") in ("COMPLETE", "FAILED", "CANCELLED", "DEAD"):
             break
         time.sleep(POLL_S)
-    after = {k: _issue(client, k) for k in todo}
-    moved = [k for k in todo if after[k]["type"] == tt["name"] and (not tp or after[k]["parent"] == tp["key"])]
+    after = {k: _issue(client, k) for k in todo}   # an old key still resolves after a cross-project move
+    moved = [k for k in todo if after[k]["type"] == tt["name"] and after[k]["project"] == dest
+             and (not tp or after[k]["parent"] == tp["key"]) and (not drop_parent or after[k]["parent"] is None)]
     return dict(out, result="moved" if len(moved) == len(todo) else "partial", task_id=task, task_status=st.get("status"),
                 failed=st.get("failedAccessibleIssues") or {}, moved=moved, not_moved=[k for k in todo if k not in moved],
-                status_after={k: after[k]["status"] for k in todo})
+                new_keys={k: after[k]["key"] for k in todo}, status_after={k: after[k]["status"] for k in todo})
 
 
 def register(mcp: Any, get_client) -> None:
@@ -137,14 +153,17 @@ def register(mcp: Any, get_client) -> None:
 
     @mcp.tool()
     def move_issues(keys: list[str], new_issue_type: str, target_parent: Optional[str] = None,
+                    target_project: Optional[str] = None, drop_parent: bool = False,
                     confirm: bool = False) -> dict[str, Any]:
         """
-        Change the work type of issues in their own project (e.g. Epic -> Story), via Jira's bulk move.
+        Change the work type and/or project of issues via Jira's bulk move: Epic -> Story, Task <-> Sub-task
+        (target_parent= for a Sub-task; drop_parent=True to leave a Sub-task turned Task without a parent), or another
+        project (target_project="ENG": keys change, the old key redirects).
 
-        Preview by default, per issue: old -> new type and level, parent and whether it still fits, children and
-        which cannot stay. Refused (nothing submitted) if children could not sit under the new type (re-parent them
-        first with bulk_update), if the parent no longer fits and no target_parent is given, or for a Sub-task type
-        without target_parent. confirm=True submits one bulk move (no notification), waits for it and reads each
-        type back. Status may be mapped to the new workflow's default.
+        Preview by default, per issue: old -> new project, type and level, parent and whether it still fits, children
+        and which cannot stay. Refused (nothing submitted) if children could not sit under the new type (re-parent them
+        first with bulk_update), if the parent no longer fits and neither target_parent nor drop_parent is given, or for
+        a Sub-task type without target_parent. confirm=True submits one bulk move (no notification), waits for it and
+        reads each issue back. Status may be mapped to the new workflow's default.
         """
-        return _move_issues(get_client(), keys, new_issue_type, target_parent, confirm)
+        return _move_issues(get_client(), keys, new_issue_type, target_parent, confirm, target_project, drop_parent)

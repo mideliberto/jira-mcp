@@ -403,6 +403,24 @@ add_field_option("Client", "Acme", position="alpha", pin_last=["Unknown", "MDRN 
 | `get_tree(key, depth=3)` | the issue and its descendants in tree order | own and resolved Billing, Client, Budget, Rolled-up hours, hours logged (own and subtree) |
 | `get_edit_fields(issue_key)` | the edit screen's fields with allowed values | `describe_create` covers create screens |
 | `list_automation_rules(project_key=None, name_contains=None, with_trigger=True)` | rules: state, scope (project keys), trigger type, component count | read-only; Automation public API via the site gateway; no last-run time |
+| `get_automation_rule(uuid)` | the rule as JSON `{rule, connections}` | the template shape for `create_automation_rule` |
+| `create_automation_rule(spec_json, confirm=False)` | creates from an exported-rule spec, **always DISABLED**; reads back | ids / uuids in the spec are dropped; same name (any case) refused |
+| `set_automation_rule_state(uuid, enabled, confirm=False)` | enable / disable, read back | enabling is Mike's call |
+| `delete_automation_rule(uuid, confirm_delete=False)` | deletes a disabled rule | an enabled rule is refused |
+| `run_automation_rule(rule, issue_key, confirm=False)` | runs a manual-trigger rule on one issue (async) | only rules Jira offers for that issue; scheduled and event rules cannot be run from the API |
+
+## Fields, versions, projects
+
+| Tool | Does | Refuses / notes |
+|---|---|---|
+| `create_field(name, type, description=None, confirm=False)` | `type`: url, text, paragraph, number, select, multiselect, date, labels; global context | a name used by a live or trashed field (any case); then `add_field_to_screen`, `add_field_option` |
+| `list_trashed_fields()` / `restore_field(field, confirm=False)` | the trash; restore by id or name | |
+| `trash_field(field, confirm_trash=False)` | to Jira's trash (restorable 60 days) | preview shows how many issues hold a value; system fields refused |
+| `create_version(project, name, release_date=None, description=None, confirm=False)` | a fix version | duplicate names; set it with `bulk_update(fields={"Fix versions": name})` (replaces the list) |
+| `move_issues(..., target_project=None, drop_parent=False)` | cross-project moves (keys change; the old key redirects), Sub-task → Task without a parent | |
+| `delete_project(key, export_path=None, confirm_delete=False)` | project to Jira's trash (60 days) | needs a non-empty export under `C:\data\exports`; Mike decides |
+
+Not possible through the public API: board column mapping (`PUT /rest/agile/1.0/board/{id}/configuration` → 405), running scheduled or event rules. GET `/rest/api/3/field` lags a just-created field; the tools fall back to `/field/search`.
 
 ---
 

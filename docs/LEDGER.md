@@ -143,3 +143,19 @@ Line 1 of an entry: found / fixed-or-status | area | kind | severity | found by.
 - missed: Dev closes a fix when the repo is green; nothing checks that the consuming sessions reloaded (second instance after microsoft-mcp 1c31292).
 - fix: none needed for the report. Item 8's remaining ask (field names) built: `_field_id` resolves names via /field once per client, refuses unknown and ambiguous names, results keyed by the name given; tests/test_search_names.py (5 red on 11c83fc). Every jira-mcp reply now says "reconnect jira-mdrn".
 - no rule (candidate: a fix reply names the sessions to reconnect) | refs: handoff 2026-12-09_1313
+
+### LG-0752 Handoff item 3c (list_trashed_fields / restore_field) missed: the handoff was amended on disk mid-build
+- 2026-12-09 / 2026-12-09 | handoff intake (process) | near-miss | low | by: vault report (handoff 2026-12-09_1450 "isn't in the tool list after the reconnect")
+- what: MDRN added items 3c and 8-15 to handoff 2026-12-09_1313 while Dev was building from it. Dev picked up 8-15 (Mike pasted them) but not 3c; the reply said items 1-15 done. The harness reported the file changed on disk; Dev read only the frontmatter and section headings.
+- cause: the handoff was not re-read in full when it changed during the build; the reply was checked against Dev's own list, not against the file.
+- missed: no rule to re-read a changed handoff before replying; the README protocol says the sender never edits after status new (an addendum file), and this edit was in place.
+- fix: built in fields_admin.py (this commit); ledger-ready process note for the handoff README: an in-place edit after `new` is invisible to a receiver already building, so before closing, diff the handoff against the version read at pickup.
+- no rule (candidate: re-read the handoff in full before writing the reply) | refs: handoffs 2026-12-09_1313, 2026-12-09_1450
+
+### LG-0753 create_field duplicate guard missed a just-created field (GET /field lags)
+- 2026-12-09 / 2026-12-09 | fields_admin.create_field, admin._any_field | live-run | medium | by: Dev live check (Contract link, cf 10144)
+- what: right after creating "Contract link", GET /rest/api/3/field did not list it, so create_field's duplicate guard passed a second "Contract link" in preview, add_field_to_screen could not find it by name, and the create read-back said not_applied although the field existed with its context.
+- cause: GET /field is cached on the Jira side; /field/search?id= and ?query= see the field at once.
+- missed: tests modelled a field list that is always current; the lag is only visible live.
+- fix: _any_field falls back to /field/search (query or id); create_field's guard uses it and reads back via /field/search?id=; tests test_create_refuses_name_only_search_knows (red on the first guard), test_create_preview_then_apply_reads_back_via_search. Sibling grep `_all_fields(`: search_issues name lookup (still /field only; a name created minutes ago may be unknown there; named limit), admin._any_field (fixed).
+- no rule | refs: handoff 2026-12-09_1450 item 2

@@ -4,7 +4,7 @@ Jira MCP Server
 
 MCP server for Jira Cloud integration, enabling Claude to manage work items.
 
-Exposes 48 tools:
+Exposes 59 tools:
 - describe_create: what a project / issue type accepts (fields, allowed values, priorities, parent types)
 - search_issues: Search with JQL
 - get_issue: Get full issue details
@@ -29,7 +29,11 @@ Exposes 48 tools:
 - list_field_options / add_field_option / set_field_option / order_field_options / update_filter / delete_filter /
   list_screens / add_field_to_screen / set_field_description: site admin (admin.py; writes preview by default, confirm=True applies)
 - bulk_update / move_issues: many issues, one preview, one apply (bulk_update.py, move_issues.py)
-- worklog_report / get_tree / get_edit_fields: read-only views (reports.py); list_automation_rules (automation.py)
+- worklog_report / get_tree / get_edit_fields: read-only views (reports.py)
+- list_automation_rules / get_automation_rule / create_automation_rule / set_automation_rule_state /
+  delete_automation_rule / run_automation_rule: Jira Automation (automation.py; created rules are always disabled)
+- create_field / list_trashed_fields / restore_field / trash_field (fields_admin.py); create_version (versions.py);
+  delete_project (projects_admin.py; trash with undo, export required)
 Library (no tools) for scripts: bulk.py, search_paging.py, vault_ids.vault_id_index, cma_fields.FieldResolver, retry.py,
 adf.py (md_to_adf / adf_to_text / validate_adf; CMA rich text)
 """
@@ -46,6 +50,7 @@ from jira_mcp import internal_notes, comments, delete_comment as _delete_comment
 from jira_mcp import links, metadata, boards
 from jira_mcp import statuses, jql, vault_ids, worklogs, admin
 from jira_mcp import bulk_update, move_issues, reports, automation
+from jira_mcp import fields_admin, versions, projects_admin
 from jira_mcp.cma_fields import get_resolver, is_cma
 from jira_mcp.adf import adf_to_text, md_to_adf
 from jira_mcp import retry
@@ -87,6 +92,11 @@ move_issues(keys, new_issue_type, target_parent=): change work type in the same 
 worklog_report(since, until, jql= and/or client=): every worklog in the range with Billing, role, Client resolved up the chain and the Epic / Engagement / Initiative ancestors, to a CSV under C:\\data\\exports. Hours only.
 get_tree(key, depth=3): the issue and descendants, one row each, with own / resolved Billing, Client, Budget, Rolled-up hours, logged hours (own and subtree). get_edit_fields(issue_key): the edit screen's fields.
 list_automation_rules(project_key=, name_contains=): rules with state, scope, trigger (read-only; no last-run time in the API).
+get_automation_rule(uuid): export a rule as JSON (the template shape). create_automation_rule(spec_json): always created DISABLED, duplicate names refused, preview first. set_automation_rule_state(uuid, enabled): enabling is Mike's call. delete_automation_rule(uuid, confirm_delete=True): disabled rules only. run_automation_rule(rule, issue_key): manual-trigger rules offered for that issue only (scheduled / event rules cannot be run from the API).
+create_field(name, type=url|text|paragraph|number|select|multiselect|date|labels, description=): duplicate names (live or trashed) refused; then add_field_to_screen. list_trashed_fields / restore_field(field). trash_field(field, confirm_trash=True): preview shows issues holding a value; restorable 60 days.
+create_version(project, name, release_date=): then bulk_update(fields={"Fix versions": name}) (replaces the list). move_issues(..., target_project=, drop_parent=): cross-project moves and Sub-task -> Task.
+delete_project(key, export_path=, confirm_delete=True): Mike decides; needs an export under C:\\data\\exports; goes to Jira's trash (60 days).
+Not possible through the API: board column mapping (board configuration is read-only), running scheduled rules.
 
 When to Use
 Use get_transitions BEFORE transition_issue — transition IDs are workflow-specific.
@@ -154,6 +164,9 @@ bulk_update.register(mcp, _get_client)
 move_issues.register(mcp, _get_client)
 reports.register(mcp, _get_client)
 automation.register(mcp, _get_client)
+fields_admin.register(mcp, _get_client)
+versions.register(mcp, _get_client)
+projects_admin.register(mcp, _get_client)
 resolve.register(mcp, _get_client)
 
 

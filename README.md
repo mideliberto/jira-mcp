@@ -27,7 +27,10 @@ MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work ite
 - **Many issues** - `bulk_update` (same fields / parent on many issues, one preview table) and `move_issues`
   (change work type, e.g. Epic → Story, via Jira bulk move; children and parent checked first).
 - **Views** - `worklog_report` (worklogs with resolved Billing / role / Client and Epic / Engagement chain to a CSV;
-  hours only), `get_tree`, `get_edit_fields`, `list_automation_rules` (read-only). See [docs/USAGE.md](docs/USAGE.md#many-issues-and-views).
+  hours only), `get_tree`, `get_edit_fields`. See [docs/USAGE.md](docs/USAGE.md#many-issues-and-views).
+- **Automation** - list, export, create (always disabled), enable / disable, delete, run a manual rule on an issue.
+- **Fields, versions, projects** - `create_field`, trash / restore fields, `create_version`, cross-project
+  `move_issues`, `delete_project` (trash with undo, export required). See [docs/USAGE.md](docs/USAGE.md#fields-versions-projects).
 - **Resolves values for the caller** (create/update): issue type, priority and select options match in any case
   or by unique prefix; priority aliases (`high` ↔ `P2`, `urgent` → top); `fields={"Client": "MCF"}` by field
   name; `parent=` for epics and sub-tasks, checked against the hierarchy. Bad values are refused before Jira is

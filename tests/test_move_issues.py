@@ -52,7 +52,7 @@ def test_parent_no_longer_fits_needs_target_parent(pwp):
 def test_preview_with_target_parent(pwp):
     seed(pwp)._request.add(200, iss("ENG-119", "Epic", 1, "ENG-200")).add(200, iss("ENG-1", "Epic", 1)).add(200, kids())
     out = M._move_issues(pwp, ["ENG-119"], "Story", "ENG-1", False)
-    assert out["result"] == "preview" and out["rows"][0]["old"] == "Epic (level 1)" and out["rows"][0]["new"] == "Story (level 0)"
+    assert out["result"] == "preview" and out["rows"][0]["old"] == "ENG Epic (level 1)" and out["rows"][0]["new"] == "ENG Story (level 0)"
     assert out["rows"][0]["parent_after"] == "ENG-1" and writes(pwp) == []
 
 
@@ -97,6 +97,38 @@ def test_apply_partial_when_type_did_not_change(pwp, monkeypatch):
     pwp._request.add(200, iss("ENG-119", "Epic", 1))
     out = M._move_issues(pwp, ["ENG-119"], "Story", None, True)
     assert out["result"] == "partial" and out["not_moved"] == ["ENG-119"] and out["failed"] == {"10119": ["x"]}
+
+
+def test_cross_project_preview_and_mapping(pwp, monkeypatch):
+    monkeypatch.setattr(M.time, "sleep", lambda s: None)
+    seed(pwp)
+    src = iss("MDRN-14", "Epic", 1)
+    src["fields"]["project"] = {"key": "MDRN", "id": "10010"}
+    pwp._request.add(200, src).add(200, {"id": "10007", "key": "ENG"}).add(200, kids())
+    out = M._move_issues(pwp, ["MDRN-14"], "Epic", None, False, "eng")
+    assert out["result"] == "preview" and out["rows"][0]["new"] == "ENG Epic (level 1)" and "note_cross_project" in out
+    moved = iss("ENG-500", "Epic", 1)
+    pwp._request.add(200, src).add(200, {"id": "10007", "key": "ENG"}).add(200, kids())
+    pwp._request.add(201, {"taskId": "9"}).add(200, {"status": "COMPLETE"}).add(200, moved)
+    out = M._move_issues(pwp, ["MDRN-14"], "Epic", None, True, "ENG")
+    post = [c for c in pwp._request.calls if c["method"] == "POST"][0]["json"]
+    assert list(post["targetToSourcesMapping"]) == ["10007,10000"]
+    assert out["result"] == "moved" and out["new_keys"] == {"MDRN-14": "ENG-500"}
+
+
+def test_subtask_to_task_needs_drop_parent_or_target(pwp):
+    seed(pwp)._request.add(200, iss("ENG-130", "Sub-task", -1, "ENG-124")).add(200, kids()).add(200, iss("ENG-124", "Task", 0))
+    out = M._move_issues(pwp, ["ENG-130"], "Task", None, False)
+    assert out["result"] == "refused" and "drop_parent=True" in out["problems"][0]
+    seed(pwp)._request.add(200, iss("ENG-130", "Sub-task", -1, "ENG-124")).add(200, kids())
+    out = M._move_issues(pwp, ["ENG-130"], "Task", None, False, None, True)
+    assert out["result"] == "preview" and out["rows"][0]["parent_after"] is None
+
+
+def test_target_parent_and_drop_parent_exclusive(pwp):
+    seed(pwp)._request.add(200, iss("ENG-130", "Sub-task", -1, "ENG-124"))
+    with pytest.raises(ValueError, match="not both"):
+        M._move_issues(pwp, ["ENG-130"], "Task", "ENG-1", True, None, True)
 
 
 def test_unchanged(pwp):

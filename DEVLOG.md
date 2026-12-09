@@ -2,6 +2,13 @@
 
 ## 2026-12-09
 
+### Automation writes, field lifecycle, versions, cross-project moves, project delete (handoffs 2026-12-09_1450, _1507; 1313 item 3c)
+**Origin:** Mike, Wed Dec 9 2026: "if Jira building can be automated, it is automated"; "go on all" (including the trash and project-delete tools).
+**Changes:** automation.py + get / create (always disabled) / set state / delete / run manual rule; fields_admin.py create_field, list_trashed_fields, restore_field, trash_field; versions.py create_version; move_issues target_project + drop_parent; projects_admin.py delete_project (export required, enableUndo). 59 tools.
+**Live (2026-12-09):** scratch rules created disabled, state set, deleted (count back to 10); manual rules offered for DESK-1 listed, run previewed only (they route real tickets); **Contract link (cf 10144, URL) created and added to ENG: Kanban Epic Screen (10070)** as the handoff asked; trash preview cf 10085: 11 issues hold a value; MDRN-14 / MDRN-15 -> ENG previews (MDRN-14 has 3 children); version preview on ENG; MCF project delete preview (MCF Support, 378 issues, no boards); board column PUT -> 405 (no API).
+**Not run live:** enabling a rule, run_automation_rule invocation, trash / restore / delete_project / move apply, create_version apply.
+**Ledger:** LG-0752 (missed 3c), LG-0753 (/field lag). **Tests:** 394 passed.
+
 ### Site admin tools + search by field name (handoff 2026-12-09_1313_pc_dev_jira-mcp-admin-tools-options-filters-screens, items 1-8)
 **Origin:** Mike, Wed Dec 9 2026: "we need to extend the jira tool to handle this", "Can you have it sort the options on a custom field too?". MDRN click-list steps F and G.
 **Changes:**

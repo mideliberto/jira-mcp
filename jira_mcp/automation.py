@@ -7,6 +7,7 @@ rule/{uuid} for each rule's trigger. The public API gives no last-run time (that
 Lives in its own module per ~/dev/_claude/rules/mcp-source.md (new capability = new file).
 """
 
+import copy
 from typing import Any, Optional
 from urllib.parse import parse_qs, urlsplit
 
@@ -76,8 +77,167 @@ def _list_automation_rules(client: JiraClient, project_key: Optional[str], name_
     return {"count": len(out), "rules": out, "note": "last run is not in the public API; see the rule's audit log"}
 
 
+def _rule(client: JiraClient, uuid: str) -> dict[str, Any]:
+    return _ok(client._request("GET", f"{_base(client)}/rule/{uuid}"), f"rule {uuid}")
+
+
+def _get_automation_rule(client: JiraClient, uuid: str) -> dict[str, Any]:
+    return _rule(client, uuid)
+
+
+def _strip(c: dict[str, Any]) -> None:
+    for k in ("id", "parentId", "conditionParentId"):
+        c.pop(k, None)
+    for s in (c.get("children") or []) + (c.get("conditions") or []):
+        _strip(s)
+
+
+def _components(rule: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+
+    def walk(cs: list[dict[str, Any]], depth: int) -> None:
+        for c in cs or []:
+            out.append("  " * depth + str(c.get("type")))
+            walk(c.get("conditions") or [], depth + 1)
+            walk(c.get("children") or [], depth + 1)
+    walk(rule.get("components") or [], 0)
+    return out
+
+
+def _create_automation_rule(client: JiraClient, spec: dict[str, Any], confirm: bool) -> dict[str, Any]:
+    """spec: an exported rule ({"rule": ..., "connections": ...}) or the rule object. Always created DISABLED."""
+    if not isinstance(spec, dict):
+        raise ValueError("spec_json must be a JSON object (an exported rule)")
+    rule = copy.deepcopy(spec.get("rule") or spec)
+    connections = (spec.get("connections") or []) if "rule" in spec else []
+    if not rule.get("name") or not isinstance(rule.get("trigger"), dict):
+        raise ValueError("spec needs rule.name and rule.trigger (export a rule with get_automation_rule for the shape)")
+    for k in ("uuid", "created", "updated", "id"):
+        rule.pop(k, None)
+    _strip(rule["trigger"])
+    for c in rule.get("components") or []:
+        _strip(c)
+    rule["state"] = "DISABLED"
+    existing = _list_automation_rules(client, None, None, False)["rules"]
+    dup = [r for r in existing if (r["name"] or "").casefold() == rule["name"].casefold()]
+    if dup:
+        raise ValueError(f"a rule named '{dup[0]['name']}' exists ({dup[0]['uuid']}, {dup[0]['state']}); rename the spec")
+    out = {"name": rule["name"], "state": "DISABLED", "trigger": rule["trigger"].get("type"),
+           "components": _components(rule), "scope": rule.get("ruleScopeARIs") or ["global"]}
+    if not confirm:
+        return dict(out, result="preview", note="preview only; call again with confirm=True to create (always disabled)")
+    r = client._request("POST", f"{_base(client)}/rule", json_data={"rule": rule, "connections": connections})
+    if r.status_code not in (200, 201):
+        try:
+            err = r.json()
+        except ValueError:
+            err = r.text[:500]
+        raise ValueError(f"create refused by Jira ({r.status_code}): {err}")
+    uuid = r.json().get("ruleUuid")
+    back = _rule(client, uuid).get("rule") or {}
+    same = back.get("name") == rule["name"] and _components(back) == out["components"] and \
+        (back.get("trigger") or {}).get("type") == out["trigger"]
+    return dict(out, result="created" if same else "created_differs", uuid=uuid, state=back.get("state"),
+                read_back_components=_components(back))
+
+
+def _set_automation_rule_state(client: JiraClient, uuid: str, enabled: bool, confirm: bool) -> dict[str, Any]:
+    cur = _rule(client, uuid).get("rule") or {}
+    want = "ENABLED" if enabled else "DISABLED"
+    out = {"uuid": uuid, "name": cur.get("name"), "old": cur.get("state"), "new": want}
+    if cur.get("state") == want:
+        return dict(out, result="unchanged")
+    if not confirm:
+        return dict(out, result="preview", note="preview only; call again with confirm=True")
+    r = client._request("PUT", f"{_base(client)}/rule/{uuid}/state", json_data={"value": want})
+    if r.status_code not in (200, 204):
+        _ok(r, f"rule {uuid} state")
+    back = (_rule(client, uuid).get("rule") or {}).get("state")
+    return dict(out, result="updated" if back == want else "not_applied", read_back=back)
+
+
+def _delete_automation_rule(client: JiraClient, uuid: str, confirm_delete: bool) -> dict[str, Any]:
+    cur = _rule(client, uuid).get("rule") or {}
+    out = {"uuid": uuid, "name": cur.get("name"), "state": cur.get("state"), "trigger": (cur.get("trigger") or {}).get("type")}
+    if cur.get("state") == "ENABLED":
+        raise ValueError(f"rule '{cur.get('name')}' is ENABLED: disable it first (set_automation_rule_state)")
+    if not confirm_delete:
+        return dict(out, result="preview", note="preview only; call again with confirm_delete=True to delete")
+    r = client._request("DELETE", f"{_base(client)}/rule/{uuid}")
+    if r.status_code not in (200, 204):
+        _ok(r, f"delete rule {uuid}")
+    gone = client._request("GET", f"{_base(client)}/rule/{uuid}").status_code == 404
+    return dict(out, result="deleted" if gone else "not_applied")
+
+
+def _issue_ari(client: JiraClient, key: str) -> tuple[str, str]:
+    _base(client)   # sets client._cloud_id
+    r = client._request("GET", f"/rest/api/3/issue/{key}", params={"fields": "summary"})
+    d = _ok(r, f"issue {key}")
+    return f"ari:cloud:jira:{client._cloud_id}:issue/{d['id']}", d["key"]
+
+
+def _run_automation_rule(client: JiraClient, rule: str, issue_key: str, confirm: bool) -> dict[str, Any]:
+    """Run a manual-trigger rule on one issue. rule = name or uuid of a rule offered for that issue."""
+    ari, key = _issue_ari(client, issue_key.strip().upper())
+    base = _base(client)
+    avail = _ok(client._request("POST", f"{base}/rule/manual/search", json_data={"objects": [ari]}), "manual rules").get("data", [])
+    hit = [m for m in avail if m.get("idUuid") == rule or str(m.get("id")) == str(rule)
+           or (m.get("name") or "").casefold() == str(rule).casefold()]
+    if not hit:
+        raise ValueError(f"no manual rule '{rule}' is offered for {key}; offered: " + (", ".join(m["name"] for m in avail) or "none")
+                         + ". Scheduled and event rules cannot be run from the API.")
+    m = hit[0]
+    if m.get("userInputs"):
+        raise ValueError(f"rule '{m['name']}' asks for user inputs {m['userInputs']}; run it from the issue in Jira")
+    out = {"rule": m["name"], "rule_id": m["id"], "issue": key}
+    if not confirm:
+        return dict(out, result="preview", note="preview only; call again with confirm=True to run it now")
+    r = client._request("POST", f"{base}/rule/manual/{m['id']}/invocation", json_data={"objects": [ari]})
+    if r.status_code not in (200, 201, 202, 204):
+        try:
+            err = r.json()
+        except ValueError:
+            err = r.text[:500]
+        raise ValueError(f"run refused by Jira ({r.status_code}): {err}")
+    return dict(out, result="started", note="runs async; check the rule's audit log or the issue")
+
+
 def register(mcp: Any, get_client) -> None:
-    """Register list_automation_rules with the FastMCP app."""
+    """Register the automation tools with the FastMCP app."""
+
+    @mcp.tool()
+    def get_automation_rule(uuid: str) -> dict[str, Any]:
+        """Export a rule as JSON ({rule, connections}): the template shape for create_automation_rule. Read-only."""
+        return _get_automation_rule(get_client(), uuid)
+
+    @mcp.tool()
+    def create_automation_rule(spec_json: dict[str, Any], confirm: bool = False) -> dict[str, Any]:
+        """
+        Create a rule from an exported-rule JSON spec ({rule, connections} or the rule object). Always created
+        DISABLED: enabling is set_automation_rule_state, a separate call Mike OKs. Ids and uuids in the spec are
+        dropped; a rule with the same name (any case) is refused. Preview (name, trigger, component tree, scope) by
+        default; confirm=True creates and reads back.
+        """
+        return _create_automation_rule(get_client(), spec_json, confirm)
+
+    @mcp.tool()
+    def set_automation_rule_state(uuid: str, enabled: bool, confirm: bool = False) -> dict[str, Any]:
+        """Enable or disable a rule. Preview by default; confirm=True applies and reads back."""
+        return _set_automation_rule_state(get_client(), uuid, enabled, confirm)
+
+    @mcp.tool()
+    def delete_automation_rule(uuid: str, confirm_delete: bool = False) -> dict[str, Any]:
+        """Delete a DISABLED rule (an enabled one is refused). Preview by default. Destructive: confirm with the user."""
+        return _delete_automation_rule(get_client(), uuid, confirm_delete)
+
+    @mcp.tool()
+    def run_automation_rule(rule: str, issue_key: str, confirm: bool = False) -> dict[str, Any]:
+        """
+        Run a manual-trigger rule (name or uuid) on one issue now. Only rules Jira offers for that issue; scheduled
+        and event rules cannot be run from the API. Preview by default; confirm=True starts it (async).
+        """
+        return _run_automation_rule(get_client(), rule, issue_key, confirm)
 
     @mcp.tool()
     def list_automation_rules(project_key: Optional[str] = None, name_contains: Optional[str] = None,

@@ -67,6 +67,14 @@ def _any_field(client: JiraClient, field: str) -> tuple[str, str]:
             raise ValueError(f"field name '{field}' is ambiguous: {', '.join(sorted(f['id'] for f in hit))}; pass the id")
         if hit:
             return hit[0]["id"], hit[0].get("name", hit[0]["id"])
+    # GET /field lags behind a just-created field (seen 2026-12-09, cf 10144); /field/search has it at once
+    r = client._request("GET", "/rest/api/3/field/search", params={"query": field.strip()} if not field.startswith("customfield_")
+                        else {"id": field})
+    if r.status_code == 200:
+        hit = [f for f in r.json().get("values") or []
+               if f.get("id") == field or str(f.get("name", "")).casefold() == field.strip().casefold()]
+        if len(hit) == 1:
+            return hit[0]["id"], hit[0].get("name", hit[0]["id"])
     raise ValueError(f"unknown field '{field}': pass a field id or its exact name (list_fields)")
 
 
