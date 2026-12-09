@@ -25,7 +25,7 @@ Exposes 33 tools:
 - list_statuses: statuses of a project per issue type
 - validate_jql: strict JQL validation on the site
 - find_by_vault_id: CMA only, issue(s) by Vault ID (exact match)
-- add_worklog / get_worklogs / log_worklogs_csv: time logging (preview by default; Ask/Epic refused; Billing chain)
+- add_worklog / get_worklogs / log_worklogs_csv: time logging (preview by default; refused on an Ask or any level 1+ issue (Epic, Engagement, Initiative); Billing chain)
 Library (no tools) for scripts: bulk.py, search_paging.py, vault_ids.vault_id_index, cma_fields.FieldResolver, retry.py,
 adf.py (md_to_adf / adf_to_text / validate_adf; CMA rich text)
 """
@@ -71,7 +71,7 @@ list_filters / create_filter / list_boards / create_board / get_board_configurat
 list_statuses: statuses per issue type for a project (check every status is on a board column).
 validate_jql: validate JQL queries on the site (strict); returns errors per query.
 find_by_vault_id: CMA only. Find issues by Vault ID (exact match).
-add_worklog / get_worklogs / log_worklogs_csv: log time (preview by default, apply=True posts, users not notified). Never on an Ask or Epic; an MCF-* issue needs Billing on it or a parent; 0 < hours <= 12; start is HH:MM America/Chicago. Call get_worklogs before posting more; a worklog with the same start and duration is reported already_logged, not reposted. log_worklogs_csv(csv_path) takes columns key, action, hours, date, start, text, status (action=worklog rows not POSTED); posts nothing if any row is refused; does not edit the CSV.
+add_worklog / get_worklogs / log_worklogs_csv: log time (preview by default, apply=True posts, users not notified). Refused on an Ask or any level 1+ issue (Epic, Engagement, Initiative); an MCF-* issue needs Billing on it or a parent; 0 < hours <= 12; start is HH:MM America/Chicago. Call get_worklogs before posting more; a worklog with the same start and duration is reported already_logged, not reposted. log_worklogs_csv(csv_path) takes columns key, action, hours, date, start, text, status (action=worklog rows not POSTED); posts nothing if any row is refused; does not edit the CSV.
 search_issues paging: pass next_page_token from the previous result; None means last page.
 
 When to Use

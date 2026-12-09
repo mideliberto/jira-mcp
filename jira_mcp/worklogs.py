@@ -3,7 +3,8 @@ Worklog tools: add_worklog, get_worklogs, log_worklogs_csv.
 
 Same rules as mdrn-jira `_tools/log_time.py` (HOW-WE-LOG-TIME.md):
 - preview by default; apply=True posts;
-- never on an Ask (issue type or label) or an Epic;
+- never on an Ask (issue type or label) or any level 1+ issue (Epic, Engagement, Initiative; by issuetype.hierarchyLevel,
+  else by name);
 - Billing / Billing role resolve from the issue, else the nearest parent; an MCF-* issue with no Billing is refused;
 - hours are decimals, 0 < hours <= 12; start is local America/Chicago time on `date`.
 Added: a worklog with the same start and duration already on the issue is reported as already_logged and not posted
@@ -97,12 +98,17 @@ def _option(value: Any) -> Optional[str]:
 
 
 def _resolve(ctx: _Ctx, key: str) -> dict[str, Any]:
-    """Refuses Ask/Epic; returns {key, type, summary, billing, role}; Billing/role from the issue or nearest parent."""
+    """Refuses an Ask or any level 1+ issue (Epic, Engagement, Initiative); returns {key, type, summary, billing, role};
+    Billing/role from the issue or nearest parent."""
     i = ctx.issue(key)
     f = i["fields"]
-    t = (f.get("issuetype") or {}).get("name", "")
-    if t == "Epic":
-        raise ValueError(f"{i['key']} is an Epic: log time on the Task or Sub-task doing the work")
+    it = f.get("issuetype") or {}
+    t, lv = it.get("name", ""), it.get("hierarchyLevel")
+    a = "an" if t[:1].lower() in "aeiou" else "a"
+    if isinstance(lv, int) and lv >= 1:
+        raise ValueError(f"{i['key']} is {a} {t} (level {lv}): log time on the Task or Sub-task doing the work")
+    if lv is None and t in ("Epic", "Engagement", "Initiative"):
+        raise ValueError(f"{i['key']} is {a} {t}: log time on the Task or Sub-task doing the work")
     if t == "Ask" or "ask" in (f.get("labels") or []):
         raise ValueError(f"{i['key']} is an Ask: log time on the Task or Sub-task doing the work")
     bill_id, role_id = ctx.field("Billing"), ctx.field("Billing role")
@@ -260,7 +266,7 @@ def register(mcp: Any, get_client) -> None:
         """
         Log time on a Task or Sub-task. Preview by default; apply=True posts (users not notified).
 
-        Refused on an Ask or an Epic, on an MCF-* issue whose Billing does not resolve (issue, else nearest
+        Refused on an Ask or any level 1+ issue (Epic, Engagement, Initiative), on an MCF-* issue whose Billing does not resolve (issue, else nearest
         parent), and for hours outside 0 < hours <= 12. A worklog with the same start and duration already on the
         issue is reported as already_logged and not posted again.
 

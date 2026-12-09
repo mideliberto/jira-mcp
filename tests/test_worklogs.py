@@ -10,8 +10,10 @@ FIELDS = [{"name": "Billing", "id": "customfield_10060"}, {"name": "Billing role
           {"name": "Summary", "id": "summary"}]
 
 
-def issue(key, t="Task", parent=None, bill=None, role=None, labels=None):
+def issue(key, t="Task", parent=None, bill=None, role=None, labels=None, level=None):
     f = {"summary": f"{key} work", "issuetype": {"name": t}, "labels": labels or []}
+    if level is not None:
+        f["issuetype"]["hierarchyLevel"] = level
     if parent:
         f["parent"] = {"key": parent}
     if bill:
@@ -65,9 +67,13 @@ def test_already_logged_not_reposted(cma):
     assert all(c["method"] == "GET" for c in r.calls)
 
 
-@pytest.mark.parametrize("t,labels,msg", [("Epic", None, "is an Epic"), ("Ask", None, "is an Ask"), ("Task", ["ask"], "is an Ask")])
-def test_refuses_ask_and_epic(cma, t, labels, msg):
-    cma._request.add(200, FIELDS).add(200, issue("ENG-1", t, labels=labels))
+@pytest.mark.parametrize("t,labels,level,msg", [
+    ("Epic", None, None, "is an Epic"), ("Ask", None, None, "is an Ask"), ("Task", ["ask"], None, "is an Ask"),
+    ("Epic", None, 1, r"is an Epic \(level 1\)"), ("Engagement", None, 2, r"is an Engagement \(level 2\)"),
+    ("Initiative", None, 2, r"is an Initiative \(level 2\)"), ("Portfolio", None, 3, r"is a Portfolio \(level 3\)"),
+    ("Engagement", None, None, "is an Engagement"), ("Initiative", None, None, "is an Initiative")])
+def test_refuses_ask_and_epic(cma, t, labels, level, msg):
+    cma._request.add(200, FIELDS).add(200, issue("ENG-1", t, labels=labels, level=level))
     with pytest.raises(ValueError, match=msg):
         W._add_worklog(cma, "ENG-1", 1, "x", "2026-12-04", "09:00")
 
@@ -137,6 +143,22 @@ def test_csv_one_refused_row_posts_nothing(cma, tmp_path):
     assert out["posted"] == 0 and out["refused"] == 1 and "nothing posted" in out["note"]
     assert out["rows"][1]["result"] == "refused" and "Epic" in out["rows"][1]["reason"]
     assert all(c["method"] == "GET" for c in r.calls)
+
+
+def test_csv_refuses_level_2_row(cma, tmp_path):
+    path = _csv(tmp_path)
+    r = cma._request
+    r.add(200, FIELDS).add(200, issue("ENG-38", bill="SOW", level=0)).add(200, logs()).add(200, issue("ENG-39", "Engagement", level=2))
+    out = W._log_worklogs_csv(cma, path, apply=True)
+    assert out["posted"] == 0 and out["refused"] == 1 and "nothing posted" in out["note"]
+    assert out["rows"][1]["result"] == "refused" and "Engagement (level 2)" in out["rows"][1]["reason"]
+    assert all(c["method"] == "GET" for c in r.calls)
+
+
+def test_level_0_task_and_subtask_allowed(cma):
+    for k, t, lv in (("ENG-87", "Task", 0), ("ENG-88", "Sub-task", -1)):
+        cma._request.add(200, FIELDS).add(200, issue(k, t, bill="SOW", level=lv)).add(200, logs())
+        assert W._add_worklog(cma, k, 1, "x", "2026-12-04", "09:00")["result"] == "preview"
 
 
 def test_csv_stops_at_first_post_error(cma, tmp_path):

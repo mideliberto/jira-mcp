@@ -355,7 +355,7 @@ attach_file(
 
 ### Worklogs
 
-Rules (same as mdrn-jira `_tools/log_time.py`, HOW-WE-LOG-TIME.md): never on an Ask (type or `ask` label) or an Epic; Billing / Billing role come from the issue, else the nearest parent; an `MCF-*` issue with no Billing is refused; `0 < hours <= 12`; `start` is HH:MM America/Chicago on `date` (US DST rule). Users are not notified. A worklog with the same start and duration already on the issue is reported `already_logged` and never posted twice.
+Rules (same as mdrn-jira `_tools/log_time.py`, HOW-WE-LOG-TIME.md): never on an Ask (type or `ask` label) or any level 1+ issue (Epic, Engagement, Initiative: `issuetype.hierarchyLevel >= 1`, else by name); Billing / Billing role come from the issue, else the nearest parent; an `MCF-*` issue with no Billing is refused; `0 < hours <= 12`; `start` is HH:MM America/Chicago on `date` (US DST rule). Users are not notified. A worklog with the same start and duration already on the issue is reported `already_logged` and never posted twice.
 
 ```python
 get_worklogs("ENG-87")              # {issue_key, count, total_hours, worklogs: [{id, author, started, hours, comment}]}
