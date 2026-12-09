@@ -127,3 +127,11 @@ Line 1 of an entry: found / fixed-or-status | area | kind | severity | found by.
 - missed: n/a (named limit).
 - fix: none; owner Dev; re-decided at the next jira-mcp field-encoding change.
 - PR-0022 PR-0034 | refs: handoff 2026-12-07_0655
+
+### LG-0750 jira-mcp worklogs refused only "Epic" by name; level 2 types (Engagement, Initiative) were accepted
+- 2026-12-09 / 2026-12-09 | worklogs._resolve | bug | medium | by: vault report (handoff 2026-12-09_0811)
+- what: the site moved to Premium with a level 2 above Epic (Engagement 10051, Initiative 10052). `_resolve` refused `issuetype.name == "Epic"` only, so `add_worklog` / `log_worklogs_csv` would post time on an Engagement or Initiative, and on any later level.
+- cause: the rule "no time above level 0" was coded as a type-name check against the hierarchy of the day.
+- missed: tests listed the refused names, not the property behind them (hierarchy level); the issue fetch already returned `issuetype.hierarchyLevel`.
+- fix: 11c83fc: refuse `hierarchyLevel >= 1` whatever the name; name fallback (Epic, Engagement, Initiative) when the level is missing. Red on c67d0be: 7 (test_refuses_ask_and_epic x6 new cases, test_csv_refuses_level_2_row); suite 290 passed. Sibling grep `"Epic"` / `Ask/Epic` / `or an Epic`: server.py x2, USAGE.md, README.md, worklogs.py docstrings x2, all reworded; no other name-based level check in jira_mcp/.
+- no rule | refs: handoff 2026-12-09_0811

@@ -1,5 +1,13 @@
 # DEVLOG
 
+## 2026-12-09
+
+### Worklogs refused above level 0 (handoff 2026-12-09_0811_pc_dev_jira-mcp-refuse-worklogs-above-level-0)
+**Origin:** MDRN Jira on Premium (Tue Dec 8 2026) with Engagement / Initiative at level 2; time is never logged above level 0.
+**Changes:** `_resolve` refuses `issuetype.hierarchyLevel >= 1` ("<KEY> is an Engagement (level 2): ..."), name fallback when the level is missing; docstrings, server instructions, README, USAGE reworded. Tests: 6 new refusal cases, a CSV level 2 row, level 0 Task / level -1 Sub-task allowed.
+**Commits:** 11c83fc
+**Tests:** 290 passed (7 red on c67d0be). Ledger LG-0750.
+
 ## 2026-12-07
 
 ### Time tracking: read, clear and set Original estimates (handoff 2026-12-07_0655_pc_dev_jira-mdrn-estimate-fields)
