@@ -2,6 +2,16 @@
 
 ## 2026-12-09
 
+### Site admin tools + search by field name (handoff 2026-12-09_1313_pc_dev_jira-mcp-admin-tools-options-filters-screens, items 1-8)
+**Origin:** Mike, Wed Dec 9 2026: "we need to extend the jira tool to handle this", "Can you have it sort the options on a custom field too?". MDRN click-list steps F and G.
+**Changes:**
+- `admin.py` (new): list_field_options, add_field_option, set_field_option, order_field_options, update_filter, delete_filter, list_screens, add_field_to_screen. Writes preview unless `confirm=True`; no option delete; Billing never alpha-sorted; delete_filter refused while a board uses the filter. 41 tools.
+- `JiraClient._all_fields` (cached field list, refetch on an unknown name) and `_field_id`; `search_issues(fields=)` takes names ("Billing") and returns them under the name given.
+- Item 8 "search drops custom fields" was a stale MDRN server (since 2026-12-02); the repo returned them since c2e227d. Ledger LG-0751.
+**Live (read-only / preview, 2026-12-09):** admin rights yes; Client order preview A-Z with the 3 pins; PPP and Oberweis already on Client; Program (cf 10104) has no "MCF Network Modernization" option; filter 10029 not found for this token; Billing alpha refused; Billing already on the ENG Epic screen.
+**Commits:** 7dfb819 (search names); admin tools: see git log (recorded after commit).
+**Tests:** 330 passed.
+
 ### Worklogs refused above level 0 (handoff 2026-12-09_0811_pc_dev_jira-mcp-refuse-worklogs-above-level-0)
 **Origin:** MDRN Jira on Premium (Tue Dec 8 2026) with Engagement / Initiative at level 2; time is never logged above level 0.
 **Changes:** `_resolve` refuses `issuetype.hierarchyLevel >= 1` ("<KEY> is an Engagement (level 2): ..."), name fallback when the level is missing; docstrings, server instructions, README, USAGE reworded. Tests: 6 new refusal cases, a CSV level 2 row, level 0 Task / level -1 Sub-task allowed.

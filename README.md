@@ -20,6 +20,10 @@ MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work ite
 - **Worklogs** - `add_worklog` (preview by default, `apply=True` posts), `get_worklogs`, `log_worklogs_csv`
   (batch from a `key,action,hours,date,start,text,status` CSV). Refused on an Ask or any level 1+ issue (Epic, Engagement, Initiative), Billing resolved up the parent
   chain, duplicates (same start + duration) reported `already_logged`. See [docs/USAGE.md](docs/USAGE.md#worklogs).
+- **Site admin** (Jira administrator) - select options (`list_field_options`, `add_field_option`,
+  `set_field_option` disable/rename, no delete, `order_field_options` A-Z with pinned tail or explicit order),
+  saved filters (`update_filter`, `delete_filter`), screens (`list_screens`, `add_field_to_screen`). Every write
+  previews; `confirm=True` applies. See [docs/USAGE.md](docs/USAGE.md#site-admin).
 - **Resolves values for the caller** (create/update): issue type, priority and select options match in any case
   or by unique prefix; priority aliases (`high` ↔ `P2`, `urgent` → top); `fields={"Client": "MCF"}` by field
   name; `parent=` for epics and sub-tasks, checked against the hierarchy. Bad values are refused before Jira is

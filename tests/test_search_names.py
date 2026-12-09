@@ -42,10 +42,17 @@ def test_ids_need_no_field_lookup(mdrn):
 
 
 def test_unknown_name_refused_before_search(mdrn):
-    mdrn._request.add(200, FIELDS)
+    mdrn._request.add(200, FIELDS).add(200, FIELDS)
     with pytest.raises(ValueError, match="unknown field 'Biling'"):
         server.search_issues("key = ENG-3", fields=["Biling"])
-    assert len(mdrn._request.calls) == 1
+    assert [c["endpoint"] for c in mdrn._request.calls] == ["/rest/api/3/field"] * 2   # refetched once, no search
+
+
+def test_new_field_found_after_refetch(mdrn):
+    mdrn._request.add(200, FIELDS).add(200, HIT).add(200, FIELDS + [{"id": "customfield_30000", "name": "Rolled-up hours"}]).add(200, HIT)
+    server.search_issues("key = ENG-3", fields=["Billing"])
+    server.search_issues("key = ENG-3", fields=["Rolled-up hours"])
+    assert mdrn._request.calls[3]["params"]["fields"] == "customfield_30000"
 
 
 def test_ambiguous_name_refused(mdrn):

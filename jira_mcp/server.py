@@ -4,7 +4,7 @@ Jira MCP Server
 
 MCP server for Jira Cloud integration, enabling Claude to manage work items.
 
-Exposes 33 tools:
+Exposes 41 tools:
 - describe_create: what a project / issue type accepts (fields, allowed values, priorities, parent types)
 - search_issues: Search with JQL
 - get_issue: Get full issue details
@@ -26,6 +26,8 @@ Exposes 33 tools:
 - validate_jql: strict JQL validation on the site
 - find_by_vault_id: CMA only, issue(s) by Vault ID (exact match)
 - add_worklog / get_worklogs / log_worklogs_csv: time logging (preview by default; refused on an Ask or any level 1+ issue (Epic, Engagement, Initiative); Billing chain)
+- list_field_options / add_field_option / set_field_option / order_field_options / update_filter / delete_filter /
+  list_screens / add_field_to_screen: site admin (admin.py; writes preview by default, confirm=True applies)
 Library (no tools) for scripts: bulk.py, search_paging.py, vault_ids.vault_id_index, cma_fields.FieldResolver, retry.py,
 adf.py (md_to_adf / adf_to_text / validate_adf; CMA rich text)
 """
@@ -40,7 +42,7 @@ from jira_mcp.jira_client import JiraClient, JiraFieldError
 from jira_mcp import resolve
 from jira_mcp import internal_notes, comments, delete_comment as _delete_comment_mod
 from jira_mcp import links, metadata, boards
-from jira_mcp import statuses, jql, vault_ids, worklogs
+from jira_mcp import statuses, jql, vault_ids, worklogs, admin
 from jira_mcp.cma_fields import get_resolver, is_cma
 from jira_mcp.adf import adf_to_text, md_to_adf
 from jira_mcp import retry
@@ -72,7 +74,11 @@ list_statuses: statuses per issue type for a project (check every status is on a
 validate_jql: validate JQL queries on the site (strict); returns errors per query.
 find_by_vault_id: CMA only. Find issues by Vault ID (exact match).
 add_worklog / get_worklogs / log_worklogs_csv: log time (preview by default, apply=True posts, users not notified). Refused on an Ask or any level 1+ issue (Epic, Engagement, Initiative); an MCF-* issue needs Billing on it or a parent; 0 < hours <= 12; start is HH:MM America/Chicago. Call get_worklogs before posting more; a worklog with the same start and duration is reported already_logged, not reposted. log_worklogs_csv(csv_path) takes columns key, action, hours, date, start, text, status (action=worklog rows not POSTED); posts nothing if any row is refused; does not edit the CSV.
-search_issues paging: pass next_page_token from the previous result; None means last page.
+search_issues paging: pass next_page_token from the previous result; None means last page. search_issues fields take ids or field names ("Billing").
+Site admin (Jira administrator; every write previews by default, confirm=True applies; show Mike the preview first):
+list_field_options(field): contexts and options (id, value, disabled, order). add_field_option(field, value, position=None|"last"|"<option to follow>"|"alpha", pin_last=[...]): refuses duplicates (case-insensitive); "alpha" puts it in its A-Z place before the pin_last values. set_field_option(field, value, disabled=, new_value=): disable/enable/rename; no option delete. order_field_options(field, order=[...] or sort="alpha", pin_last=[...]): Billing takes only an explicit order. A field with several contexts needs context=.
+update_filter(filter_id, jql=, name=, description=): JQL validated first; old vs new shown. delete_filter(filter_id, confirm_delete=True): refused while a board uses it.
+list_screens(project_key=, name_contains=): screens with the work types / operations using them, tabs and fields. add_field_to_screen(screen, field, tab=): refused if already there.
 
 When to Use
 Use get_transitions BEFORE transition_issue — transition IDs are workflow-specific.
@@ -135,6 +141,7 @@ statuses.register(mcp, _get_client)
 jql.register(mcp, _get_client)
 vault_ids.register(mcp, _get_client)
 worklogs.register(mcp, _get_client)
+admin.register(mcp, _get_client)
 resolve.register(mcp, _get_client)
 
 

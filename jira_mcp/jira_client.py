@@ -126,18 +126,24 @@ class JiraClient:
 
         return with_detail(response)
 
-    def _field_id(self, f: str) -> str:
-        """A field id passes through; a field name ("Billing", any case) resolves to its id via /field (once per client)."""
-        if f.startswith(("*", "-")) or re.fullmatch(r"customfield_\d+|[a-z][a-zA-Z0-9]*", f):
-            return f
-        if getattr(self, "_field_names", None) is None:
+    def _all_fields(self, refresh: bool = False) -> list[dict[str, Any]]:
+        """GET /field, cached per client (refresh=True refetches, e.g. after a field was created)."""
+        if refresh or getattr(self, "_field_list", None) is None:
             r = self._request("GET", "/rest/api/3/field")
             r.raise_for_status()
-            names: dict[str, list[str]] = {}
-            for d in r.json():
-                names.setdefault(str(d.get("name", "")).casefold(), []).append(d["id"])
-            self._field_names = names
-        ids = self._field_names.get(f.casefold(), [])
+            self._field_list = r.json()
+        return self._field_list
+
+    def _field_id(self, f: str) -> str:
+        """A field id passes through; a field name ("Billing", any case) resolves to its id via /field (cached; an
+        unknown name refetches once)."""
+        if f.startswith(("*", "-")) or re.fullmatch(r"customfield_\d+|[a-z][a-zA-Z0-9]*", f):
+            return f
+        ids: list[str] = []
+        for refresh in (False, True):
+            ids = [d["id"] for d in self._all_fields(refresh) if str(d.get("name", "")).casefold() == f.casefold()]
+            if ids:
+                break
         if not ids:
             raise ValueError(f"unknown field '{f}': pass a field id or its exact name (list_fields)")
         if len(ids) > 1:

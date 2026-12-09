@@ -369,6 +369,28 @@ CSV columns: `key, action, hours, date, start, text, status`. Only `action=workl
 
 ---
 
+## Site admin
+
+Needs Jira administrator rights. Every write returns a preview (`result: "preview"`) unless `confirm=True` (`delete_filter`: `confirm_delete=True`). Fields and screens are given by id or exact name (any case).
+
+| Tool | Does | Refuses |
+|---|---|---|
+| `list_field_options(field)` | contexts, each with options `id, value, disabled, order` | system fields |
+| `add_field_option(field, value, context=None, position=None, pin_last=None)` | `position`: `None`/`"last"`, `"<option to follow>"`, or `"alpha"` (its A-Z place, before the `pin_last` values) | duplicates (any case, disabled too); several contexts without `context=`; `"alpha"` when the field is not A-Z today, or on Billing |
+| `set_field_option(field, value, disabled=None, new_value=None)` | disable / enable / rename | a rename onto an existing value; there is no delete |
+| `order_field_options(field, order=None, sort="alpha", pin_last=None)` | explicit `order` (the rest keep their order after it) or A-Z with `pin_last` at the end; reads back after applying (`not_applied` if Jira kept the old order) | alpha on Billing (explicit order only); values that are not options |
+| `update_filter(filter_id, jql=None, name=None, description=None)` | old vs new; JQL validated (strict) first; reads back | invalid JQL |
+| `delete_filter(filter_id, confirm_delete=False)` | preview: name, JQL, boards | a filter a board uses |
+| `list_screens(project_key=None, name_contains=None, with_fields=None)` | with `project_key`: the project's screens and which work type / operation uses each; tabs and fields when filtered | |
+| `add_field_to_screen(screen, field, tab=None)` | first tab, or the named tab | a field already on the screen |
+
+```
+order_field_options("Client", sort="alpha", pin_last=["Unknown", "MDRN (internal)", "Cross-client"])
+add_field_option("Client", "Acme", position="alpha", pin_last=["Unknown", "MDRN (internal)", "Cross-client"])
+```
+
+---
+
 ## Common Workflows
 
 ### Project Decomposition
