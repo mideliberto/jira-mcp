@@ -34,6 +34,8 @@ Exposes 59 tools:
   delete_automation_rule / run_automation_rule: Jira Automation (automation.py; created rules are always disabled)
 - create_field / list_trashed_fields / restore_field / trash_field (fields_admin.py); create_version (versions.py);
   delete_project (projects_admin.py; trash with undo, export required)
+- list_request_types / create_request / set_request_type: JSM requests with a request type (jsm.py);
+  create_component / update_component (components.py)
 Library (no tools) for scripts: bulk.py, search_paging.py, vault_ids.vault_id_index, cma_fields.FieldResolver, retry.py,
 adf.py (md_to_adf / adf_to_text / validate_adf; CMA rich text)
 """
@@ -50,7 +52,7 @@ from jira_mcp import internal_notes, comments, delete_comment as _delete_comment
 from jira_mcp import links, metadata, boards
 from jira_mcp import statuses, jql, vault_ids, worklogs, admin
 from jira_mcp import bulk_update, move_issues, reports, automation
-from jira_mcp import fields_admin, versions, projects_admin
+from jira_mcp import fields_admin, versions, projects_admin, jsm, components
 from jira_mcp.cma_fields import get_resolver, is_cma
 from jira_mcp.adf import adf_to_text, md_to_adf
 from jira_mcp import retry
@@ -96,6 +98,8 @@ get_automation_rule(uuid): export a rule as JSON (the template shape). create_au
 create_field(name, type=url|text|paragraph|number|select|multiselect|date|labels, description=): duplicate names (live or trashed) refused; then add_field_to_screen. list_trashed_fields / restore_field(field). trash_field(field, confirm_trash=True): preview shows issues holding a value; restorable 60 days.
 create_version(project, name, release_date=): then bulk_update(fields={"Fix versions": name}) (replaces the list). move_issues(..., target_project=, drop_parent=): cross-project moves and Sub-task -> Task.
 delete_project(key, export_path=, confirm_delete=True): Mike decides; needs an export under C:\\data\\exports; goes to Jira's trash (60 days).
+JSM (DESK, INTAKE, MCF): create_request(project, request_type, summary, fields=) not create_issue, so Request Type is set (SLAs, JSM comments); list_request_types(project) shows each type's form. set_request_type(key, type) fixes an issue made with create_issue.
+create_component(project, name) / update_component(project, component, new_name=): then update_issue(components=[...]) (replaces the list).
 Not possible through the API: board column mapping (board configuration is read-only), running scheduled rules.
 
 When to Use
@@ -167,6 +171,8 @@ automation.register(mcp, _get_client)
 fields_admin.register(mcp, _get_client)
 versions.register(mcp, _get_client)
 projects_admin.register(mcp, _get_client)
+jsm.register(mcp, _get_client)
+components.register(mcp, _get_client)
 resolve.register(mcp, _get_client)
 
 

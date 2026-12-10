@@ -31,6 +31,9 @@ MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work ite
 - **Automation** - list, export, create (always disabled), enable / disable, delete, run a manual rule on an issue.
 - **Fields, versions, projects** - `create_field`, trash / restore fields, `create_version`, cross-project
   `move_issues`, `delete_project` (trash with undo, export required). See [docs/USAGE.md](docs/USAGE.md#fields-versions-projects).
+- **JSM requests** - `list_request_types`, `create_request` (servicedesk request API, so Request Type and SLAs are set;
+  non-form fields set silently after), `set_request_type` (fix an issue made with `create_issue`).
+- **Components** - `create_component`, `update_component` (rename / description; duplicates refused).
 - **Resolves values for the caller** (create/update): issue type, priority and select options match in any case
   or by unique prefix; priority aliases (`high` ↔ `P2`, `urgent` → top); `fields={"Client": "MCF"}` by field
   name; `parent=` for epics and sub-tasks, checked against the hierarchy. Bad values are refused before Jira is

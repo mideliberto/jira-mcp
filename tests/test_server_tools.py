@@ -19,7 +19,9 @@ def use(monkeypatch):
 
 def test_tool_list():
     names = {t.name for t in asyncio.run(server.mcp.list_tools())}
-    assert len(names) == 59
+    assert len(names) == 64
+    assert {"list_request_types", "create_request", "set_request_type", "create_component",
+            "update_component"} <= names
     assert {"get_automation_rule", "create_automation_rule", "set_automation_rule_state", "delete_automation_rule",
             "run_automation_rule", "create_field", "list_trashed_fields", "restore_field", "trash_field",
             "create_version", "delete_project"} <= names
