@@ -6,8 +6,8 @@
 **Origin:** MDRN: DESK requests made with create_issue have Request Type null (DESK-9, DESK-10), breaking JSM comments and SLAs; the G5 re-map needs new ENG components. Mike, Wed Dec 9 2026: "yes proceed".
 **Changes:** jsm.py (new): list_request_types, create_request (POST /rest/servicedeskapi/request with the form's fields; other fields, including edit-screen-only ones like Billing checked against the latest same-type issue's edit screen, set after with notifyUsers=false; read back), set_request_type (vp-origin field; changes Task -> the request type's issue type). components.py (new): create_component, update_component. 64 tools.
 **Live (2026-12-09):** list_request_types DESK (14 types, forms); create_request previews on DESK (Partner escalation: request; Billing edit-only resolved; bad values refused with the allowed list); set_request_type DESK-9 preview (Task -> [System] Service request); scratch ENG component created, renamed, duplicate refused, deleted.
-**Not run live:** create_request / set_request_type apply (DESK writes need Mike's OK); whether the request API's customer notification reaches the reporter.
-**Tests:** 7 new, 403 passed.
+**Live apply (Mike: "yes", 2026-12-09):** create_request DESK "Partner escalation: request" with Client, Partner ref and Billing (edit-only): created, read back, deleted. set_request_type failed (LG-0755), fixed: bulk move first, then the request type; scratch Task -> Emailed request read back OK, deleted.
+**Tests:** 404 passed.
 
 ### Fix: create_automation_rule 400 without authorAccountId + actor (handoff 2026-12-09_1805)
 **Origin:** MDRN's first live create (spec built from the D-A5 template, author and actor removed): preview OK, create 400 "body could not be parsed".

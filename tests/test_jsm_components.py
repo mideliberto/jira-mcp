@@ -73,7 +73,16 @@ def test_create_request_refuses_unknown_type_missing_required_and_non_desk(pwp):
     assert writes(pwp) == []
 
 
-def test_set_request_type_changes_issue_type_when_needed(pwp):
+def test_set_request_type_changes_issue_type_when_needed(pwp, monkeypatch):
+    """Live 2026-12-09: an edit with issuetype -> 400 "The issue type selected is invalid."; the type changes by
+    bulk move first, then the edit sets only the request type."""
+    moves = []
+
+    def fake_move(client, keys, new_type, parent, confirm, *a, **k):
+        moves.append((keys, new_type, confirm))
+        return {"result": "moved" if confirm else "preview", "status_after": {keys[0]: "Waiting for support"}}
+    monkeypatch.setattr(S.move_issues, "_move_issues", fake_move)
+
     def q():
         pwp._request.add(200, {"key": "DESK-9", "fields": {"issuetype": {"name": "Task", "hierarchyLevel": 0},
                                                            "project": {"key": "DESK"}}})
@@ -89,8 +98,21 @@ def test_set_request_type_changes_issue_type_when_needed(pwp):
     pwp._request.add(204, None).add(200, {"fields": {"issuetype": {"name": "[System] Service request"},
                                                      "customfield_10010": {"requestType": {"name": "Emailed request"}}}})
     out = S._set_request_type(pwp, "DESK-9", "29", True)
-    assert writes(pwp)[0]["json"] == {"fields": {"customfield_10010": "29", "issuetype": {"id": "10012"}}}
+    assert moves == [(["DESK-9"], "[System] Service request", False)] * 2 + [(["DESK-9"], "[System] Service request", True)]
+    assert writes(pwp)[0]["json"] == {"fields": {"customfield_10010": "29"}}
     assert writes(pwp)[0]["params"] == {"notifyUsers": "false"} and out["result"] == "updated"
+    assert out["status_after_move"] == "Waiting for support"
+
+
+def test_set_request_type_refused_when_move_refused(pwp, monkeypatch):
+    monkeypatch.setattr(S.move_issues, "_move_issues", lambda *a, **k: {"result": "refused", "problems": ["DESK-9: 2 children"]})
+    pwp._request.add(200, {"key": "DESK-9", "fields": {"issuetype": {"name": "Task", "hierarchyLevel": 0},
+                                                       "project": {"key": "DESK"}}})
+    pwp._request.add(200, DESKS).add(200, TYPES).add(200, FIELDS).add(200, {"fields": {"issuetype": {"name": "Task"}}})
+    pwp._request.add(200, {"issueTypes": [{"id": "10012", "name": "[System] Service request", "hierarchyLevel": 0}], "total": 1})
+    with pytest.raises(ValueError, match="cannot change Task"):
+        S._set_request_type(pwp, "DESK-9", "29", True)
+    assert writes(pwp) == []
 
 
 COMPS = [{"id": "1", "name": "Chicago firewall"}]

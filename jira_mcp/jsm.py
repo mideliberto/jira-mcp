@@ -17,7 +17,7 @@ Lives in its own module per ~/dev/_claude/rules/mcp-source.md (new capability = 
 
 from typing import Any, Optional
 
-from jira_mcp import resolve
+from jira_mcp import move_issues, resolve
 from jira_mcp.admin import _check, _preview
 from jira_mcp.jira_client import JiraClient
 
@@ -167,16 +167,26 @@ def _set_request_type(client: JiraClient, key: str, request_type: Any, confirm: 
     rt = _match(_types(client, sd["id"]), request_type, sd["projectKey"])
     rtf = _rt_field(client)
     before = _read_back(client, key, [], rtf)
-    fields: dict[str, Any] = {rtf: rt["id"]}
     types = {t["id"]: t["name"] for t in resolve.issue_types(client, sd["projectKey"])}
-    change_type = info["type"] != types.get(rt["issueTypeId"])
-    if change_type:
-        fields["issuetype"] = {"id": rt["issueTypeId"]}
+    new_type = types.get(rt["issueTypeId"])
+    change_type = info["type"] != new_type
     out = {"key": key, "request_type": f"{rt['id']}: {rt['name']}", "request_type_before": before["request_type"],
-           "issue_type": info["type"], **({"issue_type_after": types.get(rt["issueTypeId"])} if change_type else {})}
+           "issue_type": info["type"], **({"issue_type_after": new_type} if change_type else {})}
+    if change_type:  # an edit cannot change the type ("The issue type selected is invalid."): bulk move first
+        mv = move_issues._move_issues(client, [key], new_type, None, False)
+        if mv["result"] == "refused":
+            raise ValueError(f"{key}: cannot change {info['type']} -> {new_type}: {mv['problems']}")
+        out["move"] = "issue type changed first with a bulk move (no notification); status may map to the new " \
+                      "workflow's default"
     if not confirm:
         return _preview(**out)
-    r = client._request("PUT", f"/rest/api/3/issue/{key}", params={"notifyUsers": "false"}, json_data={"fields": fields})
+    if change_type:
+        mv = move_issues._move_issues(client, [key], new_type, None, True)
+        if mv["result"] != "moved":
+            return dict(out, result="not_applied", move=mv)
+        out["status_after_move"] = mv["status_after"].get(key)
+    r = client._request("PUT", f"/rest/api/3/issue/{key}", params={"notifyUsers": "false"},
+                        json_data={"fields": {rtf: rt["id"]}})
     _check(r, f"set request type on {key}")
     after = _read_back(client, key, [], rtf)
     ok = after["request_type"] == rt["name"]
@@ -215,7 +225,7 @@ def register(mcp: Any, get_client) -> None:
     def set_request_type(issue_key: str, request_type: str, confirm: bool = False) -> dict[str, Any]:
         """
         Set the request type of an existing issue in a JSM project (e.g. one made with create_issue). If the
-        request type's issue type differs (Task -> [System] Service request), the issue type changes too.
-        Silent update. Preview by default; confirm=True applies and reads back.
+        request type's issue type differs (Task -> [System] Service request), the issue type is changed first with
+        a bulk move (as move_issues; status may map to the new workflow's default). Silent. Preview by default; confirm=True applies and reads back.
         """
         return _set_request_type(get_client(), issue_key, request_type, confirm)
