@@ -1,5 +1,13 @@
 # DEVLOG
 
+## 2026-12-10
+
+### delete_worklog, update_worklog, move_worklog (handoff 2026-12-10_1350)
+**Origin:** MDRN: re-homed hours (re-logged on the right issue) left the originals live, counted twice in the nightly Rolled-up hours reconcile; Mike's automate-first rule. Mike, Thu Dec 10 2026: "do the 1350 please".
+**Changes:** worklog_edit.py (new). delete (refuses an id not on the issue), update (hours / date / start / text; unchanged parts kept; add_worklog limits), move (target checked with the add_worklog rules; copy keeps start, duration, text; author = API user; target already holding the same start + duration -> delete only). All: preview by default, confirm=True, adjustEstimate=leave, notifyUsers=false, read back. 67 tools.
+**Live (2026-12-10):** scratch ENG-617 / ENG-618: add 0.5 h, update to 0.25 h at 10:15, move A -> B, re-log + move (delete only), delete; both issues deleted. Previews of the handoff's 5 first-use rows (ENG-303 10077, ENG-16 10068, ENG-161 10094, ENG-457 10090, ENG-57 10088 -> 0.25 h): totals as expected.
+**Tests:** 9 new, 412 passed.
+
 ## 2026-12-09
 
 ### JSM request tools + component tools (handoffs 2026-12-09_1837, 2026-12-09_1805 addendum 2)

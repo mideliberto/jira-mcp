@@ -34,6 +34,8 @@ MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work ite
 - **JSM requests** - `list_request_types`, `create_request` (servicedesk request API, so Request Type and SLAs are set;
   non-form fields set silently after), `set_request_type` (fix an issue made with `create_issue`).
 - **Components** - `create_component`, `update_component` (rename / description; duplicates refused).
+- **Worklog edits** - `delete_worklog`, `update_worklog`, `move_worklog` (re-home hours; if the target already has the
+  same start and duration, only the original is deleted). Estimate left alone, users not notified.
 - **Resolves values for the caller** (create/update): issue type, priority and select options match in any case
   or by unique prefix; priority aliases (`high` ↔ `P2`, `urgent` → top); `fields={"Client": "MCF"}` by field
   name; `parent=` for epics and sub-tasks, checked against the hierarchy. Bad values are refused before Jira is
