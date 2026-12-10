@@ -35,7 +35,8 @@ Exposes 59 tools:
 - create_field / list_trashed_fields / restore_field / trash_field (fields_admin.py); create_version (versions.py);
   delete_project (projects_admin.py; trash with undo, export required)
 - list_request_types / create_request / set_request_type: JSM requests with a request type (jsm.py);
-  create_component / update_component (components.py); delete_worklog / update_worklog / move_worklog (worklog_edit.py)
+  create_component / update_component (components.py); delete_worklog / update_worklog / move_worklog (worklog_edit.py);
+  explain_field / set_field_visibility (field_explain.py)
 Library (no tools) for scripts: bulk.py, search_paging.py, vault_ids.vault_id_index, cma_fields.FieldResolver, retry.py,
 adf.py (md_to_adf / adf_to_text / validate_adf; CMA rich text)
 """
@@ -52,7 +53,7 @@ from jira_mcp import internal_notes, comments, delete_comment as _delete_comment
 from jira_mcp import links, metadata, boards
 from jira_mcp import statuses, jql, vault_ids, worklogs, admin
 from jira_mcp import bulk_update, move_issues, reports, automation
-from jira_mcp import fields_admin, versions, projects_admin, jsm, components, worklog_edit
+from jira_mcp import fields_admin, versions, projects_admin, jsm, components, worklog_edit, field_explain
 from jira_mcp.cma_fields import get_resolver, is_cma
 from jira_mcp.adf import adf_to_text, md_to_adf
 from jira_mcp import retry
@@ -101,6 +102,7 @@ delete_project(key, export_path=, confirm_delete=True): Mike decides; needs an e
 JSM (DESK, INTAKE, MCF): create_request(project, request_type, summary, fields=) not create_issue, so Request Type is set (SLAs, JSM comments); list_request_types(project) shows each type's form. set_request_type(key, type) fixes an issue made with create_issue.
 create_component(project, name) / update_component(project, component, new_name=): then update_issue(components=[...]) (replaces the list).
 Re-homing hours: move_worklog(key, worklog_id, target_key) (deletes the original; if the target already has the same start + duration, only deletes). delete_worklog / update_worklog(key, id, hours=, date=, start=, text=) for the rest.
+A field that won't edit ("not on the ... edit screen"): explain_field(issue_key, field) names the real edit screen, the field configuration, the contexts and the fix call. Screen and option changes are seen at once (no 10-minute cache).
 Not possible through the API: board column mapping (board configuration is read-only), running scheduled rules.
 
 When to Use
@@ -175,6 +177,7 @@ projects_admin.register(mcp, _get_client)
 jsm.register(mcp, _get_client)
 components.register(mcp, _get_client)
 worklog_edit.register(mcp, _get_client)
+field_explain.register(mcp, _get_client)
 resolve.register(mcp, _get_client)
 
 
@@ -383,7 +386,8 @@ def create_issue(
         priority = resolve.resolve_priority(screen, priority, where)
     parent = resolve.pick_parent(parent, parent_key, epic_link)
     resolve.check_parent(client, types, itype["level"], itype["name"], parent, where)
-    named =resolve.encode_fields(client, screen, fields or {}, where)
+    screen, named = resolve.encode_fresh(client, lambda: resolve.create_fields(client, project, itype["id"]),
+                                         fields or {}, where)
     if original_estimate is not None:
         if resolve.find_field(screen, "timetracking", where) is None:
             raise ValueError(f"unknown_field: Time tracking is not on the {where} screen (leave original_estimate unset)")
@@ -534,11 +538,11 @@ def update_issue(
     screen = None
     ops: Optional[dict[str, Any]] = None
     if priority is not None or fields or parent:
-        screen = resolve.edit_fields(client, issue_key)
         where = f"{issue_key} edit"
+        screen, named = resolve.encode_fresh(client, lambda: resolve.edit_fields(client, issue_key), fields or {},
+                                             where)
         if priority is not None:
             std["priority"] = resolve.resolve_priority(screen, priority, where)
-        named = resolve.encode_fields(client, screen, fields or {}, where)
         tt = named.get("timetracking")
         if tt and any(v is None for v in tt.values()):
             # Clearing: fields.timetracking {"originalEstimate": ""} (or null) is a 204 no-op on Jira Cloud;

@@ -239,6 +239,23 @@ def _ref(a: dict[str, Any]) -> dict[str, Any]:
     return {"value": a["value"]} if a.get("value") is not None else {"name": a.get("name")}
 
 
+def encode_fresh(client: JiraClient, load: Callable[[], list[dict[str, Any]]], values: dict[str, Any],
+                 where: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """encode_fields against load() (a cached screen); on unknown_field / invalid_value, drop the cache and try once
+    more with a fresh screen, so a field or option added since (by a tool, the UI or another session) is seen at once
+    (LG-0757). Returns (screen, encoded)."""
+    screen = load()
+    try:
+        return screen, encode_fields(client, screen, values, where)
+    except ValueError as e:
+        msg = str(e)
+        if not (msg.startswith("unknown_field") or (msg.startswith("invalid_value") and "Time tracking" not in msg)):
+            raise   # format errors (time tracking, reserved names, parent) are not a stale screen
+    invalidate(client)
+    screen = load()
+    return screen, encode_fields(client, screen, values, where)
+
+
 def encode_fields(client: JiraClient, fields: list[dict[str, Any]], values: dict[str, Any],
                   where: str) -> dict[str, Any]:
     """{field name or id: plain value} -> {field id: REST value}. Unknown / reserved names refused."""

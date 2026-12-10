@@ -2,6 +2,13 @@
 
 ## 2026-12-10
 
+### Fix: stale 10-minute screen cache (LG-0757); explain_field, set_field_visibility (handoff 2026-12-10_1400)
+**Origin:** MDRN: Billing added to the MDRN Epic screen (10048) but still "not on the MDRN-164 edit screen". Mike, Thu Dec 10 2026: "go please".
+**Finding:** Jira had it right (10048 is the Epic edit screen; Billing on it, not hidden, context covers MDRN; editmeta offers it on MDRN-164 and MDRN-1). The server's 10-minute screen cache was stale. list_screens' "Epic: default" mapping is correct (the scheme's default screen serves create / edit / view).
+**Changes:** resolve.encode_fresh (re-read the screen once before refusing an unknown field / value); used by create_issue, update_issue, bulk_update, create_request. resolve.invalidate after every schema write (admin options and screens, fields_admin, versions, components). get_edit_fields reads Jira directly. field_explain.py (new): explain_field, set_field_visibility. 69 tools.
+**Live (2026-12-10, read-only):** explain_field MDRN-164 / MDRN-1 Billing: editable; DESK-1 Rolled-up hours: names screen 10055 and the add_field_to_screen call; DESK-1 Billing editable. set_field_visibility preview only (Default Field Configuration). /fieldconfigurationscheme/project is empty for every project here (DESK too), handled as "unknown".
+**Tests:** 419 passed (red on 2b35267: 4 failed).
+
 ### delete_worklog, update_worklog, move_worklog (handoff 2026-12-10_1350)
 **Origin:** MDRN: re-homed hours (re-logged on the right issue) left the originals live, counted twice in the nightly Rolled-up hours reconcile; Mike's automate-first rule. Mike, Thu Dec 10 2026: "do the 1350 please".
 **Changes:** worklog_edit.py (new). delete (refuses an id not on the issue), update (hours / date / start / text; unchanged parts kept; add_worklog limits), move (target checked with the add_worklog rules; copy keeps start, duration, text; author = API user; target already holding the same start + duration -> delete only). All: preview by default, confirm=True, adjustEstimate=leave, notifyUsers=false, read back. 67 tools.

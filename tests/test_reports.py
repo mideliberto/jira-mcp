@@ -113,8 +113,8 @@ def test_tree_depth_bounds(pwp):
 
 
 def test_get_edit_fields(pwp):
-    pwp.__dict__.setdefault("_meta_cache", {})["edit:ENG-1"] = (time.monotonic(), [resolve._norm(f) for f in
-                                                                                  [CLIENT, mf("summary", "Summary")]])
+    pwp.__dict__.setdefault("_meta_cache", {})["edit:ENG-1"] = (time.monotonic(), [])   # stale: ignored (LG-0757)
+    pwp._request.add(200, {"fields": {"customfield_10098": CLIENT, "summary": mf("summary", "Summary")}})
     out = R._get_edit_fields(pwp, "eng-1")
     assert out["issue"] == "ENG-1" and out["fields"][0]["name"] == "Client" and "MCF" in out["fields"][0]["allowed"]
     assert out["fields"][1] == {"name": "Summary", "id": "summary", "required": False, "type": "string"}

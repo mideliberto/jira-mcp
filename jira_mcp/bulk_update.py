@@ -64,8 +64,7 @@ def _bulk_update(client: JiraClient, keys: Optional[list[str]], jql: Optional[st
     for k in issues:
         where = f"{k} edit"
         try:
-            screen = resolve.edit_fields(client, k)
-            enc = resolve.encode_fields(client, screen, fields, where)
+            screen, enc = resolve.encode_fresh(client, lambda: resolve.edit_fields(client, k), fields, where)
             if parent:
                 info = resolve.issue_info(client, k)
                 resolve.check_parent(client, resolve.issue_types(client, info["project"]), info["level"], info["type"],

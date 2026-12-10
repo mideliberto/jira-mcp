@@ -7,6 +7,7 @@ Lives in its own module per ~/dev/_claude/rules/mcp-source.md (new capability = 
 
 from typing import Any, Optional
 
+from jira_mcp import resolve
 from jira_mcp.admin import _check, _preview
 from jira_mcp.jira_client import JiraClient
 
@@ -53,6 +54,7 @@ def _create_component(client: JiraClient, project: str, name: str, description: 
         return _preview(**out)
     r = client._request("POST", "/rest/api/3/component", json_data=body)
     _check(r, f"create component {name}")
+    resolve.invalidate(client)  # LG-0757: Components allowed values are cached 10 min
     cid = r.json().get("id")
     ok = any(c["id"] == cid and c["name"] == name for c in _components(client, project))
     return dict(out, result="created" if ok else "not_applied", component_id=cid)
@@ -79,6 +81,7 @@ def _update_component(client: JiraClient, project: str, component: str, new_name
         return _preview(**out)
     r = client._request("PUT", f"/rest/api/3/component/{c['id']}", json_data=body)
     _check(r, f"update component {c['name']}")
+    resolve.invalidate(client)  # LG-0757
     back = next((x for x in _components(client, project) if x["id"] == c["id"]), {})
     ok = all(back.get(k) == v for k, v in body.items())
     return dict(out, result="updated" if ok else "not_applied", read_back=back)

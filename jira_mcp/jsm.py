@@ -110,17 +110,19 @@ def _create_request(client: JiraClient, project: str, request_type: Any, summary
     form = _form(client, sd["id"], rt["id"])
     on_form = {f["fieldId"] for f in form.get("requestTypeFields", [])}
     where = f"{project}/{rt['name']}"
-    screen = resolve.create_fields(client, project, rt["issueTypeId"])
     given = fields or {}
+    screen = resolve.create_fields(client, project, rt["issueTypeId"])
     edit_only = [n for n in given if resolve.find_field(screen, n, where) is None]
-    enc = resolve.encode_fields(client, screen, {n: v for n, v in given.items() if n not in edit_only}, where)
+    screen, enc = resolve.encode_fresh(client, lambda: resolve.create_fields(client, project, rt["issueTypeId"]),
+                                       {n: v for n, v in given.items() if n not in edit_only}, where)
     if edit_only:  # e.g. Billing: not on the create screen; checked on the edit screen of a same-type issue
         sample = _sample_issue(client, project, rt["issueTypeId"])
         if sample is None:
             raise ValueError(f"unknown_field: {edit_only} not on the {where} create screen and no {project} issue of "
                              f"that type to check the edit screen against; set them with update_issue after create")
-        edit = resolve.edit_fields(client, sample)
-        enc.update(resolve.encode_fields(client, edit, {n: given[n] for n in edit_only}, f"{project} edit screen"))
+        edit, more = resolve.encode_fresh(client, lambda: resolve.edit_fields(client, sample),
+                                          {n: given[n] for n in edit_only}, f"{project} edit screen")
+        enc.update(more)
         screen = screen + [f for f in edit if f["id"] not in {s["id"] for s in screen}]
     defaults, applied = resolve.apply_defaults(client, screen, project, enc, where)
     enc = {**defaults, **enc}

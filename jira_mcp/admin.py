@@ -13,6 +13,7 @@ Lives in its own module per ~/dev/_claude/rules/mcp-source.md (new capability = 
 
 from typing import Any, Optional, Union
 
+from jira_mcp import resolve
 from jira_mcp.jira_client import JiraClient
 from jira_mcp.jql import validate_jql
 
@@ -155,6 +156,7 @@ def _add_field_option(client: JiraClient, field: str, value: str, context: Optio
         return _preview(**out)
     r = client._request("POST", f"/rest/api/3/field/{fid}/context/{ctx['id']}/option", json_data={"options": [{"value": value}]})
     _check(r, f"add option {value}")
+    resolve.invalidate(client)  # LG-0757: allowed values are cached 10 min
     new_id = r.json()["options"][0]["id"]
     if position not in (None, "last"):
         if after is None:
@@ -194,6 +196,7 @@ def _set_field_option(client: JiraClient, field: str, value: str, disabled: Opti
         return _preview(**out)
     r = client._request("PUT", f"/rest/api/3/field/{fid}/context/{ctx['id']}/option", json_data={"options": [body]})
     _check(r, f"update option {o['value']}")
+    resolve.invalidate(client)  # LG-0757
     return dict(out, result="updated")
 
 
@@ -394,6 +397,7 @@ def _add_field_to_screen(client: JiraClient, screen: Union[str, int], field: str
         return _preview(**out)
     r = client._request("POST", f"/rest/api/3/screens/{s['id']}/tabs/{t['id']}/fields", json_data={"fieldId": fid})
     _check(r, f"add {fid} to screen {s['id']}")
+    resolve.invalidate(client)  # LG-0757: edit / create screens are cached 10 min
     return dict(out, result="added")
 
 

@@ -53,7 +53,8 @@ def test_apply_writes_changed_only_without_notify(pwp):
 
 def test_one_refused_issue_writes_nothing(pwp):
     seed_edit(pwp, "ENG-1", "ENG-2")
-    pwp._request.add(200, cur("ENG-1", customfield_10104=None))
+    meta = {"fields": {f["fieldId"]: f for f in EDIT}}
+    pwp._request.add(200, meta).add(200, meta).add(200, meta)   # LG-0757: each refusal re-reads the edit screen once
     out = B._bulk_update(pwp, ["ENG-1", "ENG-2"], None, {"Program": "Nope"}, None, True)
     assert out["result"] == "refused" and {r["key"] for r in out["refused"]} == {"ENG-1", "ENG-2"} and writes(pwp) == []
 

@@ -36,6 +36,8 @@ MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work ite
 - **Components** - `create_component`, `update_component` (rename / description; duplicates refused).
 - **Worklog edits** - `delete_worklog`, `update_worklog`, `move_worklog` (re-home hours; if the target already has the
   same start and duration, only the original is deleted). Estimate left alone, users not notified.
+- **Field diagnostics** - `explain_field` (why a field is or isn't editable on an issue: edit screen, field
+  configuration, contexts, and the fix call), `set_field_visibility` (show / hide in a field configuration).
 - **Resolves values for the caller** (create/update): issue type, priority and select options match in any case
   or by unique prefix; priority aliases (`high` ↔ `P2`, `urgent` → top); `fields={"Client": "MCF"}` by field
   name; `parent=` for epics and sub-tasks, checked against the hierarchy. Bad values are refused before Jira is

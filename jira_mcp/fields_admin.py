@@ -12,6 +12,7 @@ Lives in its own module per ~/dev/_claude/rules/mcp-source.md (new capability = 
 
 from typing import Any, Optional
 
+from jira_mcp import resolve
 from jira_mcp.admin import _any_field, _check, _paged, _preview, _field
 from jira_mcp.jira_client import JiraClient
 
@@ -62,6 +63,7 @@ def _create_field(client: JiraClient, name: str, type: str, description: Optiona
         return _preview(**out, then="add_field_to_screen to show it; add_field_option for select options")
     r = client._request("POST", "/rest/api/3/field", json_data=body)
     _check(r, f"create field {name}")
+    resolve.invalidate(client)  # LG-0757
     fid = r.json().get("id")
     rb = client._request("GET", "/rest/api/3/field/search", params={"id": fid})   # GET /field lags a new field
     back = (rb.json().get("values") or []) if rb.status_code == 200 else []
@@ -81,6 +83,7 @@ def _restore_field(client: JiraClient, field: str, confirm: bool) -> dict[str, A
         return _preview(**f)
     r = client._request("POST", f"/rest/api/3/field/{f['id']}/restore")
     _check(r, f"restore field {f['id']}")
+    resolve.invalidate(client)  # LG-0757
     ok = any(x.get("id") == f["id"] for x in client._all_fields(True))
     return dict(f, result="restored" if ok else "not_applied")
 
@@ -96,6 +99,7 @@ def _trash_field(client: JiraClient, field: str, confirm_trash: bool) -> dict[st
         return dict(out, result="preview", note2="preview only; call again with confirm_trash=True")
     r = client._request("POST", f"/rest/api/3/field/{fid}/trash")
     _check(r, f"trash field {fid}")
+    resolve.invalidate(client)  # LG-0757
     ok = any(f["id"] == fid for f in _trashed(client))
     return dict(out, result="trashed" if ok else "not_applied")
 

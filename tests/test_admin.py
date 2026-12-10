@@ -231,8 +231,10 @@ def test_add_field_to_screen_preview_and_apply(pwp):
     out = admin._add_field_to_screen(pwp, "eng: kanban epic screen", "Rolled-up hours", None, False)
     assert out["result"] == "preview" and out["tab_id"] == 10071 and writes(pwp) == []
     screen_lookup(pwp)._request.add(200, TABS).add(200, TAB_FIELDS).add(200, []).add(201, {})
+    pwp.__dict__.setdefault("_meta_cache", {})["edit:ENG-1"] = (0, [])
     out = admin._add_field_to_screen(pwp, "ENG: Kanban Epic Screen", "Rolled-up hours", "billing", True)
     assert out["result"] == "added"
+    assert "_meta_cache" not in pwp.__dict__   # LG-0757: cached edit / create screens dropped
     assert writes(pwp)[0]["endpoint"] == "/rest/api/3/screens/10070/tabs/10090/fields"
     assert writes(pwp)[0]["json"] == {"fieldId": "customfield_30000"}
 

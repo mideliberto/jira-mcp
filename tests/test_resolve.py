@@ -94,12 +94,14 @@ def test_option_unique_prefix(mdrn):
 
 
 def test_option_ambiguous_prefix_refused(mdrn):
+    mdrn._request.add(200, ENG_TASK)   # LG-0757: one fresh createmeta before refusing
     with pytest.raises(ValueError, match=r"invalid_value: Client 's' for ENG/Task; allowed: \['MCF'"):
         server.create_issue(project="ENG", issue_type="Task", summary="s", fields={"Client": "s"})  # Shore / Sparrow
-    assert mdrn._request.calls == []
+    assert [c["method"] for c in mdrn._request.calls] == ["GET"]
 
 
 def test_unknown_field_lists_screen(mdrn):
+    mdrn._request.add(200, ENG_TASK)   # LG-0757: refetched once
     with pytest.raises(ValueError, match=r"unknown_field: 'Customer' is not on the ENG/Task screen; fields: \[.*'Client'"):
         server.create_issue(project="ENG", issue_type="Task", summary="s", fields={"Customer": "MCF"})
 
@@ -202,10 +204,24 @@ def test_update_priority_alias_fields_and_parent(mdrn):
 
 
 def test_update_bad_option_refused_before_put(mdrn):
-    mdrn._request.add(200, EDIT)
+    mdrn._request.add(200, EDIT).add(200, EDIT)   # LG-0757: refetched once before refusing
     with pytest.raises(ValueError, match="invalid_value: Client 'Acme'"):
         server.update_issue(issue_key="ENG-442", fields={"Client": "Acme"})
     assert not any(c["method"] == "PUT" for c in mdrn._request.calls)
+
+
+def test_update_sees_field_added_after_cache(mdrn):
+    """LG-0757 (handoff 2026-12-10_1400): Billing added to the screen after the edit screen was cached was refused
+    as unknown_field for 10 minutes. Now the refusal re-reads the screen once."""
+    import time
+    from jira_mcp import resolve
+    mdrn.__dict__["_meta_cache"]["edit:MDRN-164"] = (time.monotonic(), [resolve._norm(f, i) for i, f in EDIT["fields"].items()])
+    billing = mf("customfield_10060", "Billing", "option", "select", allowed=[{"id": "601", "value": "Pre-sales"}])
+    mdrn._request.add(200, {"fields": dict(EDIT["fields"], customfield_10060=billing)})
+    mdrn._request.add(204, None).add(200, {"key": "MDRN-164", "fields": {"updated": "u", "project": {"key": "MDRN"}}})
+    server.update_issue(issue_key="MDRN-164", fields={"Billing": "pre-sales"})
+    put = [c for c in mdrn._request.calls if c["method"] == "PUT"][0]
+    assert put["json"]["fields"]["customfield_10060"] == {"id": "601"}
 
 
 def test_update_summary_only_no_meta(mdrn):

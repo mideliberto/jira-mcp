@@ -9,6 +9,7 @@ Lives in its own module per ~/dev/_claude/rules/mcp-source.md (new capability = 
 import datetime as dt
 from typing import Any, Optional
 
+from jira_mcp import resolve
 from jira_mcp.admin import _check, _preview
 from jira_mcp.jira_client import JiraClient
 
@@ -47,6 +48,7 @@ def _create_version(client: JiraClient, project: str, name: str, release_date: O
         return _preview(**out)
     r = client._request("POST", "/rest/api/3/version", json_data=body)
     _check(r, f"create version {name}")
+    resolve.invalidate(client)  # LG-0757: Fix versions allowed values are cached 10 min
     vid = r.json().get("id")
     ok = any(v["id"] == vid for v in _versions(client, project))
     return dict(out, result="created" if ok else "not_applied", version_id=vid,

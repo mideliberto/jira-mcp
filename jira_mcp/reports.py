@@ -232,6 +232,7 @@ def _get_tree(client: JiraClient, key: str, depth: int) -> dict[str, Any]:
 
 def _get_edit_fields(client: JiraClient, issue_key: str) -> dict[str, Any]:
     key = issue_key.strip().upper()
+    resolve.invalidate(client)  # LG-0757: a diagnostic reads Jira, never the 10-min cache
     fields = resolve.edit_fields(client, key)
     return {"issue": key, "fields": [{"name": f["name"], "id": f["id"], "required": f["required"],
                                       "type": f["custom_type"] or f["schema"].get("type"),
