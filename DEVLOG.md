@@ -2,6 +2,12 @@
 
 ## 2026-12-09
 
+### Fix: create_automation_rule 400 without authorAccountId + actor (handoff 2026-12-09_1805)
+**Origin:** MDRN's first live create (spec built from the D-A5 template, author and actor removed): preview OK, create 400 "body could not be parsed".
+**Changes:** automation.py: the create fills `authorAccountId` (/myself) and `actor` (Automation for Jira, `AUTOMATION_APP_ACCOUNT`) when missing, checks the actor's shape, and shows both in the preview.
+**Live (2026-12-09):** bisect: author only 400, actor only 400, both 201. Through the tool: MDRN's exact spec, an ENG+MDRN scope (project/10007 + project/10004) and a site-wide scope (`ari:cloud:jira::site/<cloudId>`), each created disabled, read back and deleted; 10 rules after.
+**Ledger:** LG-0754. **Tests:** 2 new, 396 passed (red on 9935713: 3 failed).
+
 ### Automation writes, field lifecycle, versions, cross-project moves, project delete (handoffs 2026-12-09_1450, _1507; 1313 item 3c)
 **Origin:** Mike, Wed Dec 9 2026: "if Jira building can be automated, it is automated"; "go on all" (including the trash and project-delete tools).
 **Changes:** automation.py + get / create (always disabled) / set state / delete / run manual rule; fields_admin.py create_field, list_trashed_fields, restore_field, trash_field; versions.py create_version; move_issues target_project + drop_parent; projects_admin.py delete_project (export required, enableUndo). 59 tools.

@@ -79,8 +79,11 @@ def base(c, rules=()):
     return c
 
 
+ME = {"accountId": "acct-me"}
+
+
 def test_create_preview_strips_ids_and_forces_disabled(pwp):
-    base(pwp)._request.add(200, {"data": [], "links": {}}).add(200, PROJECTS)
+    base(pwp)._request.add(200, {"data": [], "links": {}}).add(200, PROJECTS).add(200, ME)
     out = A._create_automation_rule(pwp, RULE, False)
     assert out["result"] == "preview" and out["state"] == "DISABLED" and out["components"] == ["jira.issue.edit", "  jira.condition"]
     assert not any(c["method"] == "POST" and c["endpoint"].endswith("/rule") for c in pwp._request.calls)
@@ -88,7 +91,7 @@ def test_create_preview_strips_ids_and_forces_disabled(pwp):
 
 
 def test_create_posts_clean_rule_and_reads_back(pwp):
-    base(pwp)._request.add(200, {"data": [], "links": {}}).add(200, PROJECTS).add(201, {"ruleUuid": "new"})
+    base(pwp)._request.add(200, {"data": [], "links": {}}).add(200, PROJECTS).add(200, ME).add(201, {"ruleUuid": "new"})
     back = {"rule": {"name": "N-1 New month", "state": "DISABLED", "trigger": {"type": "jira.jql.scheduled"},
                      "components": [{"type": "jira.issue.edit", "conditions": [{"type": "jira.condition"}]}]}}
     pwp._request.add(200, back)
@@ -97,6 +100,30 @@ def test_create_posts_clean_rule_and_reads_back(pwp):
     assert out["result"] == "created" and out["uuid"] == "new" and post["state"] == "DISABLED"
     assert "uuid" not in post and "created" not in post and "id" not in post["trigger"]
     assert "id" not in post["components"][0] and "id" not in post["components"][0]["conditions"][0]
+
+
+def test_create_fills_author_and_actor(pwp):
+    # MDRN 2026-12-09_1805: a spec without authorAccountId + actor got 400 "body could not be parsed" (LG-0754)
+    base(pwp)._request.add(200, {"data": [], "links": {}}).add(200, PROJECTS).add(200, ME).add(201, {"ruleUuid": "new"})
+    pwp._request.add(200, {"rule": {"name": "N-1 New month", "trigger": {"type": "jira.jql.scheduled"},
+                                    "components": [{"type": "jira.issue.edit", "conditions": [{"type": "jira.condition"}]}]}})
+    out = A._create_automation_rule(pwp, RULE, True)
+    post = [c for c in pwp._request.calls if c["method"] == "POST" and c["endpoint"].endswith("/rule")][0]["json"]["rule"]
+    assert post["authorAccountId"] == "acct-me"
+    assert post["actor"] == {"type": "ACCOUNT_ID", "actor": A.AUTOMATION_APP_ACCOUNT}
+    assert out["actor"] == "Automation for Jira" and out["author"] == "acct-me"
+
+
+def test_create_keeps_given_author_and_actor_and_checks_actor_shape(pwp):
+    spec = {"rule": dict(RULE["rule"], authorAccountId="acct-x", actor={"type": "ACCOUNT_ID", "actor": "acct-y"})}
+    base(pwp)._request.add(200, {"data": [], "links": {}}).add(200, PROJECTS)
+    out = A._create_automation_rule(pwp, spec, False)
+    assert out["author"] == "acct-x" and out["actor"] == "acct-y"
+    assert not any(c["endpoint"] == "/rest/api/3/myself" for c in pwp._request.calls)
+    bad = {"rule": dict(RULE["rule"], authorAccountId="a", actor="acct-y")}
+    base(pwp)._request.add(200, {"data": [], "links": {}}).add(200, PROJECTS)
+    with pytest.raises(ValueError, match="rule.actor must be"):
+        A._create_automation_rule(pwp, bad, False)
 
 
 def test_create_duplicate_name_refused(pwp):

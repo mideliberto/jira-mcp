@@ -159,3 +159,11 @@ Line 1 of an entry: found / fixed-or-status | area | kind | severity | found by.
 - missed: tests modelled a field list that is always current; the lag is only visible live.
 - fix: _any_field falls back to /field/search (query or id); create_field's guard uses it and reads back via /field/search?id=; tests test_create_refuses_name_only_search_knows (red on the first guard), test_create_preview_then_apply_reads_back_via_search. Sibling grep `_all_fields(`: search_issues name lookup (still /field only; a name created minutes ago may be unknown there; named limit), admin._any_field (fixed).
 - no rule | refs: handoff 2026-12-09_1450 item 2
+
+### LG-0754 create_automation_rule: Jira 400 "body could not be parsed" without authorAccountId + actor
+- 2026-12-09 / 2026-12-09 | automation._create_automation_rule | vault report | high (blocked the s.9 rule build and the Dec 18 trial) | by: MDRN build agent, first live use
+- what: a spec built from the D-A5 template with `authorAccountId` and `actor` removed previewed fine, then the create got 400 api.error.unknown "The request body could not be parsed". Nothing was created.
+- cause: Jira's public create needs BOTH `authorAccountId` and `actor`; with either one missing it gives the same generic 400 (bisected live: +author only 400, +actor only 400, both 201).
+- missed: Dev's live create test posted a full export, which carries both, and the tests modelled the POST without either; the preview never checked what the create needs. The template note said to strip ids, but not that these two must stay.
+- fix: the create fills `authorAccountId` from /myself and `actor` with the Automation for Jira app account (the actor on all 10 site rules) when they're missing, checks the actor's shape, and shows both in the preview. Tests test_create_fills_author_and_actor and test_create_keeps_given_author_and_actor_and_checks_actor_shape; red on 9935713: 3 failed (the existing create read-back test as well). Live through the tool: MDRN's exact spec, an ENG+MDRN scope and a site-wide scope each created disabled, read back and deleted. Sibling grep `actor|authorAccountId` in jira_mcp/: no other writer; there is no rule-update tool (PUT rule/{uuid}) to share the gap.
+- no rule | refs: handoff 2026-12-09_1805

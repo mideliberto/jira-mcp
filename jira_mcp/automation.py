@@ -13,6 +13,9 @@ from urllib.parse import parse_qs, urlsplit
 
 from jira_mcp.jira_client import JiraClient
 
+# The "Automation for Jira" app user: the default rule actor (Jira's UI default; the actor of every exported rule).
+AUTOMATION_APP_ACCOUNT = "557058:f58131cb-b67d-43c7-b30d-6b58d40bd077"
+
 
 def _ok(r, what: str) -> Any:
     if r.status_code in (401, 403):
@@ -122,8 +125,18 @@ def _create_automation_rule(client: JiraClient, spec: dict[str, Any], confirm: b
     dup = [r for r in existing if (r["name"] or "").casefold() == rule["name"].casefold()]
     if dup:
         raise ValueError(f"a rule named '{dup[0]['name']}' exists ({dup[0]['uuid']}, {dup[0]['state']}); rename the spec")
+    # Jira's create answers 400 "body could not be parsed" unless BOTH are present (live, 2026-12-09; LG-0754).
+    if not rule.get("authorAccountId"):
+        rule["authorAccountId"] = _ok(client._request("GET", "/rest/api/3/myself"), "myself")["accountId"]
+    actor = rule.get("actor")
+    if not actor:
+        rule["actor"] = actor = {"type": "ACCOUNT_ID", "actor": AUTOMATION_APP_ACCOUNT}
+    if not (isinstance(actor, dict) and actor.get("type") and actor.get("actor")):
+        raise ValueError('rule.actor must be {"type": "ACCOUNT_ID", "actor": "<accountId>"} (omit it for Automation for Jira)')
     out = {"name": rule["name"], "state": "DISABLED", "trigger": rule["trigger"].get("type"),
-           "components": _components(rule), "scope": rule.get("ruleScopeARIs") or ["global"]}
+           "components": _components(rule), "scope": rule.get("ruleScopeARIs") or ["global"],
+           "actor": "Automation for Jira" if actor["actor"] == AUTOMATION_APP_ACCOUNT else actor["actor"],
+           "author": rule["authorAccountId"]}
     if not confirm:
         return dict(out, result="preview", note="preview only; call again with confirm=True to create (always disabled)")
     r = client._request("POST", f"{_base(client)}/rule", json_data={"rule": rule, "connections": connections})
