@@ -28,7 +28,7 @@ MCP server for Jira Cloud integration, enabling Claude to manage SITE-A work ite
   (change work type, e.g. Epic → Story, via Jira bulk move; children and parent checked first).
 - **Views** - `worklog_report` (worklogs with resolved Billing / role / Client and Epic / Engagement chain to a CSV;
   hours only), `get_tree`, `get_edit_fields`. See [docs/USAGE.md](docs/USAGE.md#many-issues-and-views).
-- **Automation** - list, export, create (always disabled), enable / disable, delete, run a manual rule on an issue.
+- **Automation** - list, export, create (always disabled), enable / disable, delete, run a manual rule on an issue. Component shapes Jira saves: [docs/AUTOMATION-RULE-GRAMMAR.md](docs/AUTOMATION-RULE-GRAMMAR.md).
 - **Fields, versions, projects** - `create_field`, trash / restore fields, `create_version`, cross-project
   `move_issues`, `delete_project` (trash with undo, export required). See [docs/USAGE.md](docs/USAGE.md#fields-versions-projects).
 - **JSM requests** - `list_request_types`, `create_request` (servicedesk request API, so Request Type and SLAs are set;
