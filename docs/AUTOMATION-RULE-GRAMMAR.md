@@ -44,7 +44,7 @@ Status per shape: **seen** = read from a rule Jira saved; **inferred** = built f
 | `jira.issue.event.trigger:commented` | 1 | `{"eventTypes": [], "eventFilters": [<ARIs>]}` | seen |
 | `jira.issue.event.trigger:transitioned` | 1 | `{"fromStatus": [], "toStatus": [{"type": "NAME", "value": "<status>"}], "eventKey": "jira:issue_updated", "issueEvent": "issue_generic", "eventFilters": [<ARIs>]}` | seen |
 | `jira.jql.scheduled` (Scheduled) | 1 | `{"schedule": {"method": "BASIC", "cronExpression": "", "rate": 0, "rateInterval": 86400, "rRule": "BEGIN:VEVENT\nDTSTART;TZID=America/Chicago:<yyyymmddThhmmss>\nRRULE:FREQ=MINUTELY;INTERVAL=30;BYSECOND=0\nEND:VEVENT\n"}, "jql": "<jql>", "executionMode": "jql", "onlyUpdatedIssues": false}` | seen (JQL, every 30 min) |
-| same, monthly, no JQL search | 1 | `rRule` `FREQ=MONTHLY;BYMONTHDAY=1`, DTSTART at 06:00; no-JQL fields unknown | inferred |
+| same, monthly, "Run a JQL search" unticked | 1 | `{"schedule": {... "rRule": "BEGIN:VEVENT\nDTSTART;TZID=America/Chicago:<yyyymmddThhmmss>\nRRULE:FREQ=MONTHLY;INTERVAL=1;BYHOUR=6;BYMINUTE=0;BYSECOND=0;BYMONTHDAY=1\nEND:VEVENT\n"}, "jql": "", "executionMode": "nosearch", "onlyUpdatedIssues": true}` | seen |
 | `jira.manual.trigger.issue` | 3 | `{"inputFromUsers": false, "inputPrompts": [], "groups": [], "issueFilter": null, "jQLFilter": null}` | seen |
 | `jira.sla.threshold.trigger` | 1 | `{"customFieldId": "customfield_<n>", "thresholdType": "WILL_BREACH", "thresholdValue": <ms>, "scheduleConfigIdSet": [<n>], "eventFilters": [<ARIs>]}` | seen |
 
@@ -81,10 +81,11 @@ Status per shape: **seen** = read from a rule Jira saved; **inferred** = built f
 | Set a custom field by name | `{"field": {"type": "NAME", "value": "<field>"}, "fieldType": "com.atlassian.jira.plugin.system.customfieldtypes:float", "type": "SET", "value": "{{smart value}}"}` | seen |
 | Copy from the current issue | `{"field": {"type": "NAME", "value": "<field>"}, "fieldType": "<cf type>", "type": "COPY", "value": {"copyOptions": [], "sourceIssue": "current", "sourceField": {"type": "NAME", "value": "<field>", "fieldType": "<cf type>"}}}` | seen |
 | Copy from the parent | as above with `"sourceIssue": "parent"` | seen |
+| Copy from the trigger issue | as above with `"sourceIssue": "trigger"` (use inside a branch to read the issue that started the rule) | seen |
 | Additional fields | the action's `advancedFields`: a string, e.g. `"{\"fields\":{\"customfield_<n>\":{\"value\":\"<option>\"}}}"` | seen |
 
 - `fieldType` values seen: `summary`, `description`, `project`, `issuetype`, `duedate`, and `com.atlassian.jira.plugin.system.customfieldtypes:` `float`, `select`, `datepicker`.
-- Inside a branch, "current issue" is the branch's issue. Copying from the trigger issue into its parent needs a different source; not seen yet.
+- Inside a branch, `current` is the branch's issue; `trigger` is the issue that started the rule.
 
 ## Branches
 
@@ -98,3 +99,4 @@ Status per shape: **seen** = read from a rule Jira saved; **inferred** = built f
 - **Rules made in Studio are not listed** by `rule/summary` (they carry the tag `IS_RULE_AN_ORCHESTRATION`), but `GET rule/{uuid}` reads them and delete works.
 - Rules built in Studio or by the AI builder are saved **ENABLED** with a **site-wide** scope unless changed. A template rule left that way runs on live issues. Disable or delete it at once after the export.
 - `delete_automation_rule` refuses an enabled rule: disable first.
+- A scheduled trigger with `executionMode: "nosearch"` produces no issue, so issue branches and issue actions after it have nothing to act on (the editor warns "needs to be produced earlier in the flow ... Issue"). Use `executionMode: "jql"` with a JQL, or a lookup, to give it issues.
