@@ -54,6 +54,7 @@ from jira_mcp import links, metadata, boards
 from jira_mcp import statuses, jql, vault_ids, worklogs, admin
 from jira_mcp import bulk_update, move_issues, reports, automation
 from jira_mcp import fields_admin, versions, projects_admin, jsm, components, worklog_edit, field_explain
+from jira_mcp import transitions
 from jira_mcp.cma_fields import get_resolver, is_cma
 from jira_mcp.adf import adf_to_text, md_to_adf
 from jira_mcp import retry
@@ -102,6 +103,7 @@ delete_project(key, export_path=, confirm_delete=True): Mike decides; needs an e
 JSM (DESK, INTAKE, MCF): create_request(project, request_type, summary, fields=) not create_issue, so Request Type is set (SLAs, JSM comments); list_request_types(project) shows each type's form. set_request_type(key, type) fixes an issue made with create_issue.
 create_component(project, name) / update_component(project, component, new_name=): then update_issue(components=[...]) (replaces the list).
 Re-homing hours: move_worklog(key, worklog_id, target_key) (deletes the original; if the target already has the same start + duration, only deletes). delete_worklog / update_worklog(key, id, hours=, date=, start=, text=) for the rest.
+transition_issue(key, "Done", resolution="Won't Do" | "Duplicate" | "Done"): Done transitions set a resolution (default "Done"); an issue already Done takes "Done" again to set or fix it.
 A field that won't edit ("not on the ... edit screen"): explain_field(issue_key, field) names the real edit screen, the field configuration, the contexts and the fix call. Screen and option changes are seen at once (no 10-minute cache).
 Not possible through the API: board column mapping (board configuration is read-only), running scheduled rules.
 
@@ -614,31 +616,27 @@ def add_comment(
 def transition_issue(
     issue_key: str,
     transition_name: str,
+    resolution: Optional[str] = None,
 ) -> dict[str, Any]:
     """
-    Transition a Jira issue through its workflow.
-
-    ITPROJ workflow: Backlog → To Do → In Progress → In Review → Done
+    Transition a Jira issue through its workflow, setting its resolution.
 
     Args:
-        issue_key: Issue key (e.g., "ITPROJ-123")
-        transition_name: Target transition name (case-insensitive). Examples:
-            - "To Do"
-            - "In Progress"
-            - "In Review"
-            - "Done"
+        issue_key: Issue key (e.g., "ENG-123")
+        transition_name: Target transition name (case-insensitive), e.g. "In Progress", "Done"
+        resolution: e.g. "Done", "Won't Do", "Duplicate" (or an id). Must be offered by the transition's screen
+            (refused with the valid list otherwise). Not given and the transition goes to a Done-category status
+            with Resolution on its screen: "Done" is set (the API would otherwise leave it empty = Unresolved).
+            To set or fix the resolution of an issue already in Done, transition it to "Done" again with
+            resolution= (Jira sets the resolved date to now).
 
     Returns:
-        Dictionary with:
-        - key: Issue key
-        - new_status: New status after transition
-        - transitioned: Timestamp of transition
+        key, new_status, transitioned, resolution (read back), resolution_id, resolution_defaulted (when defaulted)
 
     Raises:
-        ValueError: If transition not available (error includes valid transitions)
+        ValueError: transition not available (lists the valid ones), or resolution not offered
     """
-    client = _get_client()
-    return client.transition_issue(issue_key=issue_key, transition_name=transition_name)
+    return transitions._transition(_get_client(), issue_key, transition_name, resolution)
 
 
 @mcp.tool()

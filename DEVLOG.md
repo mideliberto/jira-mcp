@@ -1,5 +1,14 @@
 # DEVLOG
 
+## 2026-12-11
+
+### Fix: transition_issue sets a resolution (LG-0759, handoff 2026-12-11_0815)
+**Origin:** MDRN: Done issues have no resolution; asked for a transition-screen tool. Mike, Fri Dec 11 2026: "yes".
+**Finding:** the screens exist (Resolution required on every ENG Done transition); the API skips required screen fields and the tool never sent one. No workflow change needed, so no workflow-editing tool built.
+**Changes:** transitions.py (new) behind `transition_issue(issue_key, transition_name, resolution=None)`: resolution by name or id, refused if not offered; Done-category transitions default to "Done"; read back. Interface: one optional parameter, same tool count (69).
+**Live (2026-12-11):** scratch ENG-632: Done (default) -> Done + Won't Do -> invalid refused -> In Progress (cleared); deleted. ENG has 20 Done issues with no resolution, MDRN 0, DESK 1.
+**Tests:** 6 new, 425 passed (red on dc6a99a: 1 failed).
+
 ## 2026-12-10
 
 ### Fix: stale 10-minute screen cache (LG-0757); explain_field, set_field_visibility (handoff 2026-12-10_1400)
